@@ -161,7 +161,7 @@ allowlisted, so they whisper and their replies arrive via `CHAT_MSG_WHISPER` as 
 | `GET~SELF_STRATEGY_STATE~<token>` | Combat and non-combat strategies for SelfBot | `STATE_BEGIN~` / `STATE_ITEM~` / `STATE_END~` |
 
 `GET~ROSTER/DETAILS/STATES`: `CB_RequestSync` (debounced 0.5 s, all three),
-`CB_RequestStates` (states only — silent whole-group strategy reconciliation, or upon opening/refreshing the Group tab),
+`CB_RequestStates` (states only — silent whole-group strategy reconciliation),
 and `CB_RequestState` (`GET~STATE~<botName>~<token>` — single-bot silent strategy reconciliation after a toggle).
 
 ---

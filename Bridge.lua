@@ -557,7 +557,7 @@ end
 -- Lightweight strategy-state re-sync (bridge path). Unlike
 -- CB_RequestSync it sends ONLY GET~STATES~<token> — no ROSTER/DETAILS
 -- and no RefreshTabs — so it reconciles strategy flags without tab/inspect churn.
--- Used to verify whole-group strategy toggles or refresh upon opening the Group tab.
+-- Used to verify whole-group strategy toggles.
 NS.CB_RequestStates = function()
     if CB_EffectiveBridgeState() == "present" then
         local token = CB_BeginStateRequest(true)
