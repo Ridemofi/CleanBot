@@ -1710,6 +1710,26 @@ NS.CB_FetchNearbyObjects = function(botName, callback)
     end)
 end
 
+-- Shared dispatcher for exact bag/slot item actions (use, destroy, sell).
+local function CB_BridgeExactItemAction(key, botName, link, cell, opcode, tokenPrefix, whisperPrefix)
+    if CB_EffectiveBridgeState() == "present" then
+        local hasExact = cell and cell.bag ~= nil and cell.slot ~= nil
+        if hasExact then
+            local itemId = cell.itemId or tonumber(strmatch(link or "", "item:(%d+)")) or 0
+            local count = cell.count or 1
+            local token = CB_NextToken(tokenPrefix)
+            CB_SendBridge("RUN~" .. opcode .. "~" .. CB_UrlEncode(botName) .. "~" .. token .. "~" .. tostring(cell.bag) .. "~" .. tostring(cell.slot) .. "~" .. tostring(itemId) .. "~" .. tostring(count))
+            NS.CB_ScheduleReconcile(key, botName)
+            return true
+        end
+        return false
+    else
+        NS.CB_SendBotCommand(botName, whisperPrefix .. NS.CB_CleanItemLink(link))
+        NS.CB_ScheduleReconcile(key, botName)
+        return true
+    end
+end
+
 -- Uses an item (consumable). Uses ITEM_USE_V1 when bridge is present with exact bag/slot coordinates,
 -- whisper "u <link>" only when bridge is absent.
 ---@param key     string Bot name-key.
@@ -1717,22 +1737,7 @@ end
 ---@param link    string Item link.
 ---@param cell    table? Inventory cell (carries bag/slot if exact coordinates are available).
 NS.CB_BridgeUseItem = function(key, botName, link, cell)
-    if CB_EffectiveBridgeState() == "present" then
-        local hasExact = cell and cell.bag ~= nil and cell.slot ~= nil
-        if hasExact then
-            local itemId = cell.itemId or tonumber(strmatch(link or "", "item:(%d+)")) or 0
-            local count = cell.count or 1
-            local token = CB_NextToken("use")
-            CB_SendBridge("RUN~ITEM_USE~" .. CB_UrlEncode(botName) .. "~" .. token .. "~" .. tostring(cell.bag) .. "~" .. tostring(cell.slot) .. "~" .. tostring(itemId) .. "~" .. tostring(count))
-            NS.CB_ScheduleReconcile(key, botName)
-            return true
-        end
-        return false
-    else
-        NS.CB_SendBotCommand(botName, "u " .. NS.CB_CleanItemLink(link))
-        NS.CB_ScheduleReconcile(key, botName)
-        return true
-    end
+    return CB_BridgeExactItemAction(key, botName, link, cell, "ITEM_USE", "use", "u ")
 end
 
 -- Destroys an item. Uses ITEM_DESTROY_V1 when bridge is present with exact bag/slot coordinates,
@@ -1742,22 +1747,7 @@ end
 ---@param link    string Item link.
 ---@param cell    table? Inventory cell (carries bag/slot if exact coordinates are available).
 NS.CB_BridgeDestroyItem = function(key, botName, link, cell)
-    if CB_EffectiveBridgeState() == "present" then
-        local hasExact = cell and cell.bag ~= nil and cell.slot ~= nil
-        if hasExact then
-            local itemId = cell.itemId or tonumber(strmatch(link or "", "item:(%d+)")) or 0
-            local count = cell.count or 1
-            local token = CB_NextToken("destroy")
-            CB_SendBridge("RUN~ITEM_DESTROY~" .. CB_UrlEncode(botName) .. "~" .. token .. "~" .. tostring(cell.bag) .. "~" .. tostring(cell.slot) .. "~" .. tostring(itemId) .. "~" .. tostring(count))
-            NS.CB_ScheduleReconcile(key, botName)
-            return true
-        end
-        return false
-    else
-        NS.CB_SendBotCommand(botName, "destroy " .. NS.CB_CleanItemLink(link))
-        NS.CB_ScheduleReconcile(key, botName)
-        return true
-    end
+    return CB_BridgeExactItemAction(key, botName, link, cell, "ITEM_DESTROY", "destroy", "destroy ")
 end
 
 -- Sells a single item at a vendor. Uses ITEM_SELL when bridge is present with exact bag/slot coordinates,
@@ -1767,22 +1757,7 @@ end
 ---@param link    string Item link.
 ---@param cell    table? Inventory cell (carries bag/slot if exact coordinates are available).
 NS.CB_BridgeSellItem = function(key, botName, link, cell)
-    if CB_EffectiveBridgeState() == "present" then
-        local hasExact = cell and cell.bag ~= nil and cell.slot ~= nil
-        if hasExact then
-            local itemId = cell.itemId or tonumber(strmatch(link or "", "item:(%d+)")) or 0
-            local count = cell.count or 1
-            local token = CB_NextToken("sell")
-            CB_SendBridge("RUN~ITEM_SELL~" .. CB_UrlEncode(botName) .. "~" .. token .. "~" .. tostring(cell.bag) .. "~" .. tostring(cell.slot) .. "~" .. tostring(itemId) .. "~" .. tostring(count))
-            NS.CB_ScheduleReconcile(key, botName)
-            return true
-        end
-        return false
-    else
-        NS.CB_SendBotCommand(botName, "s " .. NS.CB_CleanItemLink(link))
-        NS.CB_ScheduleReconcile(key, botName)
-        return true
-    end
+    return CB_BridgeExactItemAction(key, botName, link, cell, "ITEM_SELL", "sell", "s ")
 end
 
 -- Deposits an item to personal bank or guild bank via ITEM_DEPOSIT_EXACT_V1 when bridge is present with exact
