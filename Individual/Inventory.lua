@@ -112,16 +112,16 @@ end
 NS.CB_ParseItemLine = ParseItemLine   -- exposed for CleanBot.lua whisper handler
 
 -- ── Equip an item, then refetch the bot's inventory ──────────────────────
--- Whispers the equip command and, after a short delay so the server can
--- apply the change, re-queries inventory. Shared by the right-click menu
--- and drag-and-drop paths.
+-- Equips an item via bridge (RUN~ITEM_EQUIP, reconciled on INVENTORY_ITEM_EQUIP ACK)
+-- or whispers "e <link>" with a 1.5s delayed refresh when bridge is absent.
+-- Shared by the right-click menu and drag-and-drop paths.
 ---@param key     string  Bot name-key.
 ---@param botName string  Bot's display name (command target).
 ---@param link    string  Item link to equip.
 ---@param cell    table?  Optional inventory cell (carries bag/slot if exact coordinates are available).
 local function CB_EquipItem(key, botName, link, cell)
     if NS.CB_BridgeEquipItem then
-        NS.CB_BridgeEquipItem(key, botName, link, cell)
+        return NS.CB_BridgeEquipItem(key, botName, link, cell)
     else
         NS.CB_SendBotCommand(botName, "e " .. NS.CB_CleanItemLink(link))
         NS.CB_After(1.5, function()
@@ -135,6 +135,7 @@ local function CB_EquipItem(key, botName, link, cell)
                 end
             end
         end)
+        return true
     end
 end
 
@@ -620,7 +621,7 @@ CB_DoSell = function(cell, key, entry)
     end
     if not sent then return end
     -- Optimistic update: a vendor sale clears the whole stack — blank the cell now (mirrors the
-    -- right-click "Use" path). The reconcile was already scheduled by CB_BridgeSellItem.
+    -- right-click "Use" path). Bridge mode reconciles on INVENTORY_ITEM_SELL ACK; whisper schedules above.
     cell.icon:Hide()
     cell.countText:Hide()
     cell.itemLink = nil
@@ -945,10 +946,12 @@ local function CB_StopDrag()
     if dropBtn then
         -- ── Drop onto equip slot → equip item ─────────────────
         local entry = CleanBot_PartyBots[NS.dragging.key]
-        if entry then
-            entry.pendingValidation = { link = NS.dragging.link, expectPresent = false }
-            CB_EquipItem(NS.dragging.key, entry.name, NS.dragging.link, src)
+        local sent = entry and CB_EquipItem(NS.dragging.key, entry.name, NS.dragging.link, src) or false
+        if not sent then
+            if src then src.icon:SetDesaturated(false) end
+            NS.dragging = nil; NS.CB_EndCapture(); ResetCursor(); return
         end
+        entry.pendingValidation = { link = NS.dragging.link, expectPresent = false }
         if src then
             src.icon:SetDesaturated(false)
             src.icon:Hide()

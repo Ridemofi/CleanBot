@@ -1239,6 +1239,93 @@ describe("Vendor sell sounds", function()
         assert.equals(0, sounds)
     end)
 
+    it("reconciles all INVENTORY_ITEM_* ACKs on OK and ERR, playing sound only on SELL OK", function()
+        CleanBot_PartyBots = { bot = { name = "Bot" } }
+        local reconciled = {}
+        local oldReconcile = NS.CB_ScheduleReconcile
+        NS.CB_ScheduleReconcile = function(key, name)
+            reconciled[#reconciled + 1] = key .. ":" .. name
+        end
+
+        for _, opcode in ipairs({ "INVENTORY_ITEM_EQUIP", "INVENTORY_ITEM_USE", "INVENTORY_ITEM_DESTROY", "INVENTORY_ITEM_SELL" }) do
+            Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", opcode .. "~Bot~tok1~OK~OK~0~5~1234")
+            Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", opcode .. "~Bot~tok2~ERR~FAILED~0~5~1234")
+        end
+
+        NS.CB_ScheduleReconcile = oldReconcile
+        assert.equals(1, sounds)
+        assert.equals(8, #reconciled)
+    end)
+
+    it("defers bridge reconcile until ACK for use, destroy, sell, withdraw, and equip", function()
+        CleanBot_PartyBots = { bot = { name = "Bot" } }
+        local link = "|cffffffff|Hitem:1234|h[Item]|h|r"
+        local cell = { bag = 0, slot = 5, itemId = 1234, count = 1, itemLink = link }
+        local calls, fetches = 0, 0
+        local oldReconcile = NS.CB_ScheduleReconcile
+        local oldFetch = NS.CB_FetchInventory
+        NS.CB_ScheduleReconcile = function() calls = calls + 1 end
+        NS.CB_FetchInventory = function() fetches = fetches + 1 end
+
+        NS.CB_BridgeUseItem("bot", "Bot", link, cell)
+        NS.CB_BridgeDestroyItem("bot", "Bot", link, cell)
+        NS.CB_BridgeSellItem("bot", "Bot", link, cell)
+        NS.CB_BridgeWithdrawItem("bot", "Bot", link, 1)
+        NS.CB_BridgeEquipItem("bot", "Bot", link, cell)
+        Mock.tick(2.0)
+
+        NS.CB_ScheduleReconcile = oldReconcile
+        NS.CB_FetchInventory = oldFetch
+        assert.equals(0, calls)
+        assert.equals(0, fetches)
+    end)
+
+    it("queues equip refresh on INVENTORY_ITEM_EQUIP OK and ERR for selected bot only", function()
+        CleanBot_PartyBots = { bot = { name = "Bot" }, other = { name = "Other" } }
+        local refreshed = {}
+        local oldRefresh = NS.CB_QueueEquipRefresh
+        local oldSelected = NS.selectedBotKey
+        local oldTabList = NS.tabList
+        NS.selectedBotKey = "bot"
+        NS.tabList = { { key = "bot", unit = "party1" }, { key = "other", unit = "party2" } }
+        NS.CB_QueueEquipRefresh = function(list)
+            refreshed[#refreshed + 1] = list[1].key .. ":" .. list[1].unit
+        end
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_EQUIP~Bot~t1~OK~OK~0~5~16")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_EQUIP~Bot~t2~ERR~FAILED~0~5~16")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_EQUIP~Other~t3~OK~OK~0~5~16")
+
+        NS.CB_QueueEquipRefresh = oldRefresh
+        NS.selectedBotKey = oldSelected
+        NS.tabList = oldTabList
+        assert.same({ "bot:party1", "bot:party1" }, refreshed)
+    end)
+
+    it("rejects itemId <= 0 in bridge exact item actions and equip without sending", function()
+        CleanBot_PartyBots = { bot = { name = "Bot" } }
+        local badCell = { bag = 0, slot = 5, itemId = 0, count = 1, itemLink = "invalid" }
+        assert.is_false(NS.CB_BridgeUseItem("bot", "Bot", "invalid", badCell))
+        assert.is_false(NS.CB_BridgeDestroyItem("bot", "Bot", "invalid", badCell))
+        assert.is_false(NS.CB_BridgeSellItem("bot", "Bot", "invalid", badCell))
+        assert.is_false(NS.CB_BridgeEquipItem("bot", "Bot", "invalid", badCell))
+        assert.equals(0, #Mock.addon)
+    end)
+
+    it("decodes URL-encoded bot names in INVENTORY_ITEM_* ACKs", function()
+        CleanBot_PartyBots = { ["bot~1"] = { name = "Bot~1" } }
+        local reconciled = {}
+        local oldReconcile = NS.CB_ScheduleReconcile
+        NS.CB_ScheduleReconcile = function(key, name)
+            reconciled[#reconciled + 1] = { key = key, name = name }
+        end
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_SELL~Bot%7E1~tok1~OK~OK~0~5~1234~1")
+
+        NS.CB_ScheduleReconcile = oldReconcile
+        assert.same({ { key = "bot~1", name = "Bot~1" } }, reconciled)
+    end)
+
     it("plays one coin on single-bot bulk sell OK with items", function()
         CleanBot_PartyBots = { bot = { name = "Bot" } }
         NS.CB_BridgeBulkSell("bot", "Bot")

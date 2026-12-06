@@ -1653,21 +1653,13 @@ NS.CB_BridgeEquipItem = function(key, botName, link, cell)
         local hasExact = cell and cell.bag ~= nil and cell.slot ~= nil
         if hasExact then
             local itemId = cell.itemId or tonumber(strmatch(link or "", "item:(%d+)")) or 0
+            if itemId <= 0 then return false end
             local count = cell.count or 1
             local token = CB_NextToken("equip")
             CB_SendBridge("RUN~ITEM_EQUIP~" .. CB_UrlEncode(botName) .. "~" .. token .. "~" .. tostring(cell.bag) .. "~" .. tostring(cell.slot) .. "~" .. tostring(itemId) .. "~" .. tostring(count))
-            NS.CB_After(1.5, function()
-                NS.CB_FetchInventory(key, botName)
-                if key == NS.selectedBotKey and NS.tabList and NS.CB_QueueEquipRefresh then
-                    for _, info in ipairs(NS.tabList) do
-                        if info.key == key and info.unit then
-                            NS.CB_QueueEquipRefresh({ { key = key, unit = info.unit } })
-                            break
-                        end
-                    end
-                end
-            end)
+            return true
         end
+        return false
     else
         NS.CB_SendBotCommand(botName, "e " .. NS.CB_CleanItemLink(link))
         NS.CB_After(1.5, function()
@@ -1681,6 +1673,7 @@ NS.CB_BridgeEquipItem = function(key, botName, link, cell)
                 end
             end
         end)
+        return true
     end
 end
 
@@ -1716,10 +1709,10 @@ local function CB_BridgeExactItemAction(key, botName, link, cell, opcode, tokenP
         local hasExact = cell and cell.bag ~= nil and cell.slot ~= nil
         if hasExact then
             local itemId = cell.itemId or tonumber(strmatch(link or "", "item:(%d+)")) or 0
+            if itemId <= 0 then return false end
             local count = cell.count or 1
             local token = CB_NextToken(tokenPrefix)
             CB_SendBridge("RUN~" .. opcode .. "~" .. CB_UrlEncode(botName) .. "~" .. token .. "~" .. tostring(cell.bag) .. "~" .. tostring(cell.slot) .. "~" .. tostring(itemId) .. "~" .. tostring(count))
-            NS.CB_ScheduleReconcile(key, botName)
             return true
         end
         return false
@@ -1796,7 +1789,6 @@ NS.CB_BridgeWithdrawItem = function(key, botName, link, count)
     local token = CB_NextToken("wdraw")
     NS.withdrawPending[token] = { key = key, botName = botName, sentAt = GetTime() }
     CB_SendBridge("RUN~ITEM_ACTION~" .. CB_UrlEncode(botName) .. "~" .. token .. "~BANK_WITHDRAW~" .. tostring(itemId) .. "~" .. tostring(count or 1))
-    NS.CB_ScheduleReconcile(key, botName)
     return true
 end
 
@@ -2752,17 +2744,23 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
             or strsub(msg, 1, 23) == "INVENTORY_ITEM_DESTROY~"
             or strsub(msg, 1, 20) == "INVENTORY_ITEM_SELL~") then
             local opcode, rest = NS.CB_SplitOnce(msg, "~")
-            local name, r2 = NS.CB_SplitOnce(rest, "~")
+            local rawName, r2 = NS.CB_SplitOnce(rest, "~")
+            local name = CB_UrlDecode(rawName)
             local _, r3 = NS.CB_SplitOnce(r2, "~")
             local status = NS.CB_SplitOnce(r3, "~")
             local key = strlower(name)
-            if status == "OK" then
-                if opcode == "INVENTORY_ITEM_SELL" and NS.CB_PlaySellSound then
-                    NS.CB_PlaySellSound()
-                end
-            else
-                NS.CB_ScheduleReconcile(key, name)
+            if status == "OK" and opcode == "INVENTORY_ITEM_SELL" and NS.CB_PlaySellSound then
+                NS.CB_PlaySellSound()
             end
+            if opcode == "INVENTORY_ITEM_EQUIP" and key == NS.selectedBotKey and NS.tabList and NS.CB_QueueEquipRefresh then
+                for _, info in ipairs(NS.tabList) do
+                    if info.key == key and info.unit then
+                        NS.CB_QueueEquipRefresh({ { key = key, unit = info.unit } })
+                        break
+                    end
+                end
+            end
+            NS.CB_ScheduleReconcile(key, name)
 
         -- ── Bank packets (mod-multibot-bridge) ───────────────────────────
         -- BANK_BEGIN~<botName>~<token>

@@ -227,7 +227,7 @@ skip tokens they do not use.
 | `SPELLBOOK_CAST_ACK~<token>~<spellId>~<OK/ERR>~<targetName>~<reason>` | cast confirmation (5 fields) | Available on server; not currently handled by CleanBot |
 | `SPELLBOOK_IGNORE_ACK~<token>~<spellId>~<action>~<OK/ERR>~<ignored>~<reason>` | ignore confirmation (6 fields, `action`: `IGNORE` / `ALLOW`) | Available on server; not currently handled by CleanBot |
 | `BUYBACK_RESULT~<bot>~<token>~<OK/ERR>~<reason>~<slot>~<itemId>~<count>~<price>` | buyback confirmation (8 fields) | Available on server; not currently handled by CleanBot |
-| `INVENTORY_ITEM_ACTION~<bot>~<token>~SELL_GREY~<itemId>~<OK/ERR>~<reason>~<moved>` | bulk-sell result | Aggregates group-sell totals |
+| `INVENTORY_ITEM_ACTION~<bot>~<token>~<action>~<itemId>~<OK/ERR>~<reason>~<moved>` | bulk-sell (`SELL_GREY`) / withdraw (`BANK_WITHDRAW`) result | Aggregates group-sell totals, shows `CLEANBOT_NO_BANKER` on withdraw `BANKER_NOT_FOUND`, and reconciles inventory/bank |
 | `INVENTORY_ITEM_SELL~<bot>~<token>~<OK/ERR>~<reason>~<srcBag>~<srcSlot>~<srcItemId>~<soldCount>` | single-sell result (8 fields) | Reconciles inventory |
 | `INVENTORY_ITEM_EQUIP~<bot>~<token>~<OK/ERR>~<reason>~<srcBag>~<srcSlot>~<dstSlot>` | equip result (7 fields) | Refreshes inventory and paperdoll |
 | `INVENTORY_ITEM_USE~<bot>~<token>~<OK/ERR>~<reason>~<srcBag>~<srcSlot>~<srcItemId>` | use result (7 fields) | Reconciles inventory |
