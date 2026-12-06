@@ -3412,8 +3412,14 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
         end
 
     elseif event == "PLAYER_TARGET_CHANGED" then
-        if NS.individualPanel and NS.individualPanel:IsShown() and NS.CleanBot_RefreshTabs then
-            NS.CleanBot_RefreshTabs()
+        -- Check CleanBotFrame too: child IsShown() stays true when the parent window is hidden.
+        if CleanBotFrame and CleanBotFrame:IsShown() and NS.individualPanel and NS.individualPanel:IsShown()
+            and UnitExists("target") and UnitIsPlayer("target") and NS.CB_SelectBot then
+            local targetName = UnitName("target")
+            local targetKey = targetName and strlower(targetName)
+            if targetKey and CleanBot_PartyBots[targetKey] and targetKey ~= NS.selectedBotKey then
+                NS.CB_SelectBot(targetKey, true)
+            end
         end
 
     elseif event == "UNIT_INVENTORY_CHANGED" then
