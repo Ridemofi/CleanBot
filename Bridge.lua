@@ -2747,44 +2747,19 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
             end
             NS.CB_ScheduleReconcile(key, name)
 
-        elseif msg and strsub(msg, 1, 21) == "INVENTORY_ITEM_EQUIP~" then
-            local rest = strsub(msg, 22)
-            local name, r2 = NS.CB_SplitOnce(rest, "~")
-            local _, r3 = NS.CB_SplitOnce(r2, "~")
-            local status = NS.CB_SplitOnce(r3, "~")
-            local key = strlower(name)
-            if status ~= "OK" then
-                NS.CB_ScheduleReconcile(key, name)
-            end
-
-        elseif msg and strsub(msg, 1, 19) == "INVENTORY_ITEM_USE~" then
-            local rest = strsub(msg, 20)
-            local name, r2 = NS.CB_SplitOnce(rest, "~")
-            local _, r3 = NS.CB_SplitOnce(r2, "~")
-            local status = NS.CB_SplitOnce(r3, "~")
-            local key = strlower(name)
-            if status ~= "OK" then
-                NS.CB_ScheduleReconcile(key, name)
-            end
-
-        elseif msg and strsub(msg, 1, 23) == "INVENTORY_ITEM_DESTROY~" then
-            local rest = strsub(msg, 24)
-            local name, r2 = NS.CB_SplitOnce(rest, "~")
-            local _, r3 = NS.CB_SplitOnce(r2, "~")
-            local status = NS.CB_SplitOnce(r3, "~")
-            local key = strlower(name)
-            if status ~= "OK" then
-                NS.CB_ScheduleReconcile(key, name)
-            end
-
-        elseif msg and strsub(msg, 1, 20) == "INVENTORY_ITEM_SELL~" then
-            local rest = strsub(msg, 21)
+        elseif msg and (strsub(msg, 1, 21) == "INVENTORY_ITEM_EQUIP~"
+            or strsub(msg, 1, 19) == "INVENTORY_ITEM_USE~"
+            or strsub(msg, 1, 23) == "INVENTORY_ITEM_DESTROY~"
+            or strsub(msg, 1, 20) == "INVENTORY_ITEM_SELL~") then
+            local opcode, rest = NS.CB_SplitOnce(msg, "~")
             local name, r2 = NS.CB_SplitOnce(rest, "~")
             local _, r3 = NS.CB_SplitOnce(r2, "~")
             local status = NS.CB_SplitOnce(r3, "~")
             local key = strlower(name)
             if status == "OK" then
-                if NS.CB_PlaySellSound then NS.CB_PlaySellSound() end
+                if opcode == "INVENTORY_ITEM_SELL" and NS.CB_PlaySellSound then
+                    NS.CB_PlaySellSound()
+                end
             else
                 NS.CB_ScheduleReconcile(key, name)
             end
