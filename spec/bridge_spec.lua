@@ -1202,6 +1202,7 @@ describe("Spellbook bridge gating and timeout", function()
     before_each(function()
         Mock.reset()
         Mock.party = 1
+        NS.bridgeState = "present"
         CleanBot_PartyBots = {
             mirabella = {
                 name      = "Mirabella",
@@ -1241,6 +1242,61 @@ describe("Spellbook bridge gating and timeout", function()
 
         assert.is_false(CleanBot_PartyBots.mirabella.awaitingSpellbook)
         assert.equals(0, CleanBot_PartyBots.mirabella.spellbookTimeout)
+    end)
+
+    local function withSpellApi(fn)
+        local origInfo, origPassive, origLink = _G.GetSpellInfo, _G.IsPassiveSpell, _G.GetSpellLink
+        local db = {
+            [100] = { name = "Frostbolt",       rank = "Rank 1", icon = "icon100", passive = false },
+            [150] = { name = "Arcane Blast",    rank = "Rank 1", icon = "icon150", passive = false },
+            [200] = { name = "Arcane Mastery",  rank = "",       icon = "icon200", passive = true  },
+        }
+        _G.GetSpellInfo   = function(id) local s = db[id]; if s then return s.name, s.rank, s.icon end end
+        _G.IsPassiveSpell = function(id) local s = db[id]; return s and s.passive or false end
+        _G.GetSpellLink   = function(id) return "|Hspell:" .. id .. "|h[" .. (db[id] and db[id].name or id) .. "]|h" end
+        local ok, err = pcall(fn)
+        _G.GetSpellInfo, _G.IsPassiveSpell, _G.GetSpellLink = origInfo, origPassive, origLink
+        if not ok then error(err) end
+    end
+
+    it("collects, deduplicates, and sorts spells from SB_BEGIN / SB_ITEM / SB_END", function()
+        withSpellApi(function()
+            Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "SB_BEGIN~Mirabella~sb1")
+            assert.is_true(CleanBot_PartyBots.mirabella.awaitingSpellbook)
+
+            Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "SB_ITEM~Mirabella~sb1~200,100,100")
+            Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "SB_ITEM~Mirabella~sb1~150")
+            Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "SB_END~Mirabella~sb1")
+
+            local entry = CleanBot_PartyBots.mirabella
+            assert.is_false(entry.awaitingSpellbook)
+            assert.is_nil(entry.spellbookStaging)
+            assert.is_nil(entry.spellbookSeen)
+            assert.equals(3, #entry.spells)
+            assert.equals("Arcane Blast", entry.spells[1].name)
+            assert.equals("Frostbolt", entry.spells[2].name)
+            assert.equals("Arcane Mastery", entry.spells[3].name)
+            assert.is_true(entry.spells[3].isPassive)
+        end)
+    end)
+
+    it("creates a default bot entry when SB_BEGIN arrives for an unknown bot", function()
+        withSpellApi(function()
+            Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "SB_BEGIN~Newbot~sb2")
+            Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "SB_ITEM~Newbot~sb2~100")
+            Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "SB_END~Newbot~sb2")
+
+            local entry = CleanBot_PartyBots.newbot
+            assert.is_not_nil(entry)
+            assert.equals("Newbot", entry.name)
+            assert.equals("WARRIOR", entry.class)
+            assert.is_not_nil(entry.combat)
+            assert.is_not_nil(entry.nonCombat)
+            assert.is_not_nil(entry.classData)
+            assert.is_false(entry.awaitingSpellbook)
+            assert.equals(1, #entry.spells)
+            assert.equals(100, entry.spells[1].id)
+        end)
     end)
 end)
 

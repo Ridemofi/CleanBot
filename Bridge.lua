@@ -92,6 +92,17 @@ NS.CB_ResolveClass = function(name, fallback)
     return fallback or "WARRIOR"
 end
 
+local function CB_NewBotEntry(name, class)
+    class = class or "WARRIOR"
+    return {
+        name      = name,
+        class     = class,
+        combat    = NS.CB_DefaultCombat and NS.CB_DefaultCombat(),
+        nonCombat = NS.CB_DefaultNonCombat and NS.CB_DefaultNonCombat(),
+        classData = NS.CB_DefaultClassData and NS.CB_DefaultClassData(class),
+    }
+end
+
 -- ============================================================
 -- Bridge / handshake state
 -- ============================================================
@@ -241,14 +252,7 @@ NS.CB_SetSelfBotActive = function(active)
         -- as a bot regardless of bridge state. Class comes from the client (always known).
         if not CleanBot_PartyBots[key] then
             local _, class = UnitClass("player")
-            class = class or "WARRIOR"
-            CleanBot_PartyBots[key] = {
-                name      = name,
-                class     = class,
-                combat    = NS.CB_DefaultCombat(),
-                nonCombat = NS.CB_DefaultNonCombat(),
-                classData = NS.CB_DefaultClassData(class),
-            }
+            CleanBot_PartyBots[key] = CB_NewBotEntry(name, class)
         end
 
         NS.CB_StartBridgeDetection()
@@ -705,14 +709,7 @@ NS.spellbookSeq = NS.spellbookSeq or 0
 NS.CB_RequestSpellbook = function(key, botName, force)
     local entry = CleanBot_PartyBots and CleanBot_PartyBots[key]
     if not entry then
-        local bName = botName or key
-        entry = {
-            name      = bName,
-            class     = "WARRIOR",
-            combat    = NS.CB_DefaultCombat and NS.CB_DefaultCombat(),
-            nonCombat = NS.CB_DefaultNonCombat and NS.CB_DefaultNonCombat(),
-            classData = NS.CB_DefaultClassData and NS.CB_DefaultClassData("WARRIOR"),
-        }
+        entry = CB_NewBotEntry(botName or key)
         CleanBot_PartyBots[key] = entry
     end
 
@@ -2166,25 +2163,18 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
             -- No-bridge discovery: a probed party member replied, so it IS a bot.
             NS.awaitingProbe[key]  = nil
             NS.joinCandidates[key] = nil   -- confirmed; no longer awaiting a readiness whisper
-            local class = NS.CB_ResolveClass(sender, "WARRIOR")
+            local class = NS.CB_ResolveClass(sender)
             local existing = CleanBot_PartyBots[key]
             if existing then
                 entry = existing
                 entry.name       = sender
                 entry.class      = class
                 entry.classData  = entry.classData or NS.CB_DefaultClassData(class)
-                entry.awaitingNc = true
             else
-                entry = {
-                    name       = sender,
-                    class      = class,
-                    combat     = NS.CB_DefaultCombat(),
-                    nonCombat  = NS.CB_DefaultNonCombat(),
-                    classData  = NS.CB_DefaultClassData(class),
-                    awaitingNc = true,
-                }
+                entry = CB_NewBotEntry(sender, class)
                 CleanBot_PartyBots[key] = entry
             end
+            entry.awaitingNc = true
             NS.CB_StoreCombat(entry, msg)
             NS.CB_SendBotCommand(sender, "nc ?")
             if CleanBotFrame:IsShown() then NS.CleanBot_RefreshTabs() end
@@ -2288,14 +2278,8 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
                 if name ~= "" then
                     local key = strlower(name)
                     if not CleanBot_PartyBots[key] then
-                        local class = CLASS_ID_TOKENS[tonumber(classId)] or "WARRIOR"
-                        CleanBot_PartyBots[key] = {
-                            name      = name,
-                            class     = class,
-                            combat    = NS.CB_DefaultCombat(),
-                            nonCombat = NS.CB_DefaultNonCombat(),
-                            classData = NS.CB_DefaultClassData(class),
-                        }
+                        local class = CLASS_ID_TOKENS[tonumber(classId)]
+                        CleanBot_PartyBots[key] = CB_NewBotEntry(name, class)
                     end
                 end
             end
@@ -2318,13 +2302,7 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
                     existing.class     = classKey
                     existing.classData = existing.classData or NS.CB_DefaultClassData(classKey)
                 else
-                    CleanBot_PartyBots[key] = {
-                        name      = name,
-                        class     = classKey,
-                        combat    = NS.CB_DefaultCombat(),
-                        nonCombat = NS.CB_DefaultNonCombat(),
-                        classData = NS.CB_DefaultClassData(classKey),
-                    }
+                    CleanBot_PartyBots[key] = CB_NewBotEntry(name, classKey)
                 end
             end
 
@@ -2395,14 +2373,7 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
                 local ncStr     = table.concat(tx.normal, ", ")
                 local entry     = CleanBot_PartyBots[botKey]
                 if not entry then
-                    local class = NS.CB_ResolveClass(botName, "WARRIOR")
-                    entry = {
-                        name      = botName,
-                        class     = class,
-                        combat    = NS.CB_DefaultCombat(),
-                        nonCombat = NS.CB_DefaultNonCombat(),
-                        classData = NS.CB_DefaultClassData(class),
-                    }
+                    entry = CB_NewBotEntry(botName, NS.CB_ResolveClass(botName))
                     CleanBot_PartyBots[botKey] = entry
                 else
                     entry.class = NS.CB_ResolveClass(botName, entry.class)
@@ -2935,16 +2906,10 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
         elseif msg and (strsub(msg, 1, 9) == "SB_BEGIN~" or strsub(msg, 1, 15) == "SPELLBOOK_BEGIN~") then
             local rest = (strsub(msg, 1, 9) == "SB_BEGIN~") and strsub(msg, 10) or strsub(msg, 16)
             local name, token = NS.CB_SplitOnce(rest, "~")
-            local key = strlower(strtrim(name or ""))
+            local key = strlower(name)
             local entry = CleanBot_PartyBots and CleanBot_PartyBots[key]
             if not entry then
-                entry = {
-                    name      = strtrim(name or ""),
-                    class     = "WARRIOR",
-                    combat    = NS.CB_DefaultCombat and NS.CB_DefaultCombat(),
-                    nonCombat = NS.CB_DefaultNonCombat and NS.CB_DefaultNonCombat(),
-                    classData = NS.CB_DefaultClassData and NS.CB_DefaultClassData("WARRIOR"),
-                }
+                entry = CB_NewBotEntry(name)
                 CleanBot_PartyBots[key] = entry
             end
             entry.awaitingSpellbook = true
@@ -2962,7 +2927,7 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
             if (not spellId or spellId == "") and token ~= "" then
                 spellId = token
             end
-            local key = strlower(strtrim(name or ""))
+            local key = strlower(name)
             local entry = CleanBot_PartyBots and CleanBot_PartyBots[key]
             if entry and entry.spellbookStaging and spellId then
                 entry.spellbookSeen = entry.spellbookSeen or {}
@@ -2988,7 +2953,7 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
         elseif msg and (strsub(msg, 1, 7) == "SB_END~" or strsub(msg, 1, 13) == "SPELLBOOK_END~") then
             local rest = (strsub(msg, 1, 7) == "SB_END~") and strsub(msg, 8) or strsub(msg, 14)
             local name, token = NS.CB_SplitOnce(rest, "~")
-            local key = strlower(strtrim(name or ""))
+            local key = strlower(name)
             local entry = CleanBot_PartyBots and CleanBot_PartyBots[key]
             if entry then
                 CB_FinalizeSpellbookCollection(key, entry)
