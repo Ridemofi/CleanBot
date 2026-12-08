@@ -1553,6 +1553,25 @@ describe("Spellbook bridge gating and timeout", function()
         assert.is_false(CleanBot_PartyBots.mirabella.awaitingSpellbook)
         assert.equals(0, CleanBot_PartyBots.mirabella.spellbookTimeout)
     end)
+
+    it("skips duplicate GET~SPELLBOOK while awaitingSpellbook is in flight", function()
+        NS.bridgeState = "present"
+        NS.CB_RequestSpellbook("mirabella", "Mirabella", false)
+        NS.CB_RequestSpellbook("mirabella", "Mirabella", false)
+        NS.CB_RequestSpellbook("mirabella", "Mirabella", true)
+
+        assert.equals(1, #Mock.addon)
+    end)
+
+    it("allows forced GET~SPELLBOOK refresh once cached and not in flight", function()
+        NS.bridgeState = "present"
+        CleanBot_PartyBots.mirabella.spells = { { id = 100, name = "Frostbolt" } }
+        NS.CB_RequestSpellbook("mirabella", "Mirabella", false)
+        assert.equals(0, #Mock.addon)
+
+        NS.CB_RequestSpellbook("mirabella", "Mirabella", true)
+        assert.equals(1, #Mock.addon)
+    end)
 end)
 
 describe("Talent spec list bridge routing and handling", function()

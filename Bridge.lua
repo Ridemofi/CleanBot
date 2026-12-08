@@ -728,6 +728,8 @@ NS.CB_RequestSpellbook = function(key, botName, force)
         return
     end
 
+    if entry.awaitingSpellbook then return end
+
     entry.awaitingSpellbook = true
     entry.spellbookTimeout  = 0
     entry.spellbookStaging  = {}
