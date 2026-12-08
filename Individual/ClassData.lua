@@ -53,6 +53,34 @@ NS.CB_ClassIconMarkup = function(class, size)
     return NS.CB_InlineIcon("Interface\\WorldStateFrame\\Icons-Classes", size or 14, c, 256)
 end
 
+local PALADIN_AURAS = {
+    { cmd = "barmor",  field = "barmor",  name = "Devotion Aura",
+      desc = "Emit Devotion Aura — increases armor of nearby party members" },
+    { cmd = "baoe",    field = "baoe",    name = "Retribution Aura",
+      desc = "Emit Retribution Aura — deals Holy damage to attackers" },
+    { cmd = "bcast",   field = "bcast",   name = "Concentration Aura",
+      desc = "Emit Concentration Aura — reduces spell pushback for casters" },
+    { cmd = "bspeed",  field = "bspeed",  name = "Crusader Aura",
+      desc = "Emit Crusader Aura — increases mounted speed" },
+    { cmd = "rfire",   field = "rfire",   name = "Fire Resist Aura",
+      desc = "Emit Fire Resistance Aura" },
+    { cmd = "rfrost",  field = "rfrost",  name = "Frost Resist Aura",
+      desc = "Emit Frost Resistance Aura" },
+    { cmd = "rshadow", field = "rshadow", name = "Shadow Resist Aura",
+      desc = "Emit Shadow Resistance Aura" },
+}
+
+local PALADIN_BLESSINGS = {
+    { cmd = "bmight",  field = "bmight",  name = "Blessing of Might",
+      desc = "Apply Blessing of Might to party members" },
+    { cmd = "bwisdom", field = "bwisdom", name = "Blessing of Wisdom",
+      desc = "Apply Blessing of Wisdom to party members" },
+    { cmd = "bkings",  field = "bkings",  name = "Blessing of Kings",
+      desc = "Apply Blessing of Kings to party members" },
+    { cmd = "bsanc",   field = "bsanc",   name = "Blessing of Sanctuary",
+      desc = "Apply Blessing of Sanctuary to party members" },
+}
+
 NS.CLASS_STRATEGIES = {
 
     -- ──────────────────────────────────────────────────────────
@@ -103,81 +131,33 @@ NS.CLASS_STRATEGIES = {
                 },
             },
             {
-                header = "Auras (Combat)",
-                type   = "dropdown",
-                strategies = {
-                    { cmd = "barmor",  field = "barmor",  name = "Devotion Aura",
-                      desc = "Emit Devotion Aura — increases armor of nearby party members" },
-                    { cmd = "baoe",    field = "baoe",    name = "Retribution Aura",
-                      desc = "Emit Retribution Aura — deals Holy damage to attackers" },
-                    { cmd = "bcast",   field = "bcast",   name = "Concentration Aura",
-                      desc = "Emit Concentration Aura — reduces spell pushback for casters" },
-                    { cmd = "bspeed",  field = "bspeed",  name = "Crusader Aura",
-                      desc = "Emit Crusader Aura — increases mounted speed" },
-                    { cmd = "rfire",   field = "rfire",   name = "Fire Resist Aura",
-                      desc = "Emit Fire Resistance Aura" },
-                    { cmd = "rfrost",  field = "rfrost",  name = "Frost Resist Aura",
-                      desc = "Emit Frost Resistance Aura" },
-                    { cmd = "rshadow", field = "rshadow", name = "Shadow Resist Aura",
-                      desc = "Emit Shadow Resistance Aura" },
-                },
+                header     = "Auras (Combat)",
+                type       = "dropdown",
+                strategies = PALADIN_AURAS,
             },
             {
-                header    = "Blessings (Combat)",
-                type      = "dropdown",
-                noneLabel = "None",   -- clears all blessings (no upkeep — saves mana)
-                noneDesc  = "Maintain no blessing — saves mana",
-                strategies = {
-                    { cmd = "bmight",  field = "bmight",  name = "Blessing of Might",
-                      desc = "Apply Blessing of Might to party members" },
-                    { cmd = "bwisdom", field = "bwisdom", name = "Blessing of Wisdom",
-                      desc = "Apply Blessing of Wisdom to party members" },
-                    { cmd = "bkings",  field = "bkings",  name = "Blessing of Kings",
-                      desc = "Apply Blessing of Kings to party members" },
-                    { cmd = "bsanc",   field = "bsanc",   name = "Blessing of Sanctuary",
-                      desc = "Apply Blessing of Sanctuary to party members" },
-                },
+                header     = "Blessings (Combat)",
+                type       = "dropdown",
+                noneLabel  = "None",   -- clears all blessings (no upkeep — saves mana)
+                noneDesc   = "Maintain no blessing — saves mana",
+                strategies = PALADIN_BLESSINGS,
             },
         },
         nonCombat = {
             {
-                header = "Auras (Out of Combat)",
-                type   = "dropdown",
-                strategies = {
-                    { cmd = "barmor",  field = "barmor",  name = "Devotion Aura",
-                      desc = "Emit Devotion Aura — increases armor of nearby party members" },
-                    { cmd = "baoe",    field = "baoe",    name = "Retribution Aura",
-                      desc = "Emit Retribution Aura — deals Holy damage to attackers" },
-                    { cmd = "bcast",   field = "bcast",   name = "Concentration Aura",
-                      desc = "Emit Concentration Aura — reduces spell pushback for casters" },
-                    { cmd = "bspeed",  field = "bspeed",  name = "Crusader Aura",
-                      desc = "Emit Crusader Aura — increases mounted speed" },
-                    { cmd = "rfire",   field = "rfire",   name = "Fire Resist Aura",
-                      desc = "Emit Fire Resistance Aura" },
-                    { cmd = "rfrost",  field = "rfrost",  name = "Frost Resist Aura",
-                      desc = "Emit Frost Resistance Aura" },
-                    { cmd = "rshadow", field = "rshadow", name = "Shadow Resist Aura",
-                      desc = "Emit Shadow Resistance Aura" },
-                },
+                header     = "Auras (Out of Combat)",
+                type       = "dropdown",
+                strategies = PALADIN_AURAS,
             },
             {
                 -- Paladins maintain blessings in BOTH states (the nc list is where the
                 -- default blessing lives — AiFactory::AddDefaultNonCombatStrategies).
                 -- "None" clears all blessings so the bot stops spending mana on upkeep.
-                header    = "Blessings (Out of Combat)",
-                type      = "dropdown",
-                noneLabel = "None",
-                noneDesc  = "Maintain no blessing — saves mana",
-                strategies = {
-                    { cmd = "bmight",  field = "bmight",  name = "Blessing of Might",
-                      desc = "Apply Blessing of Might to party members" },
-                    { cmd = "bwisdom", field = "bwisdom", name = "Blessing of Wisdom",
-                      desc = "Apply Blessing of Wisdom to party members" },
-                    { cmd = "bkings",  field = "bkings",  name = "Blessing of Kings",
-                      desc = "Apply Blessing of Kings to party members" },
-                    { cmd = "bsanc",   field = "bsanc",   name = "Blessing of Sanctuary",
-                      desc = "Apply Blessing of Sanctuary to party members" },
-                },
+                header     = "Blessings (Out of Combat)",
+                type       = "dropdown",
+                noneLabel  = "None",
+                noneDesc   = "Maintain no blessing — saves mana",
+                strategies = PALADIN_BLESSINGS,
             },
         },
     },
