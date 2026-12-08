@@ -120,20 +120,7 @@ local function applyAtlas(tex, info)
     tex:SetTexCoord(info.left, info.right, info.top, info.bottom)
 end
 
--- ── WotLK Class Definitions & General Spells ──────────────────────────────
-local CLASS_DISPLAY_NAMES = {
-    WARRIOR     = "Warrior",
-    PALADIN     = "Paladin",
-    HUNTER      = "Hunter",
-    ROGUE       = "Rogue",
-    PRIEST      = "Priest",
-    DEATHKNIGHT = "Death Knight",
-    SHAMAN      = "Shaman",
-    MAGE        = "Mage",
-    WARLOCK     = "Warlock",
-    DRUID       = "Druid",
-}
-
+-- ── General Spells ──────────────────────────────────────────────────────
 local GENERAL_KEYWORDS = {
     -- Basic Attacks & Specs
     "Auto Attack", "Attack", "Attacking", "Shoot", "Throw",
@@ -623,7 +610,7 @@ local function CB_RenderSpellbookCards(f)
     if not key then return end
     local entry = CleanBot_PartyBots and CleanBot_PartyBots[key]
     local spells = entry and entry.spells or {}
-    local botClass = (entry and entry.class) or "PALADIN"
+    local botClass = (entry and entry.class) or "WARRIOR"
 
     -- 1. Build flattened elements based on search query
     local searchQuery = (f.searchQuery or ""):lower()
@@ -656,7 +643,7 @@ local function CB_RenderSpellbookCards(f)
 
     if #classSpells > 0 then
         classSpells = collapseRanks(classSpells)
-        local classLabel = CLASS_DISPLAY_NAMES[botClass] or botClass
+        local classLabel = NS.CLASS_DISPLAY[botClass] or botClass
         table.insert(elements, { kind = "header", label = classLabel })
         for _, sp in ipairs(classSpells) do
             table.insert(elements, { kind = "card", spell = sp })
