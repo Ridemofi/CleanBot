@@ -802,10 +802,7 @@ end
 -- ── Main Spellbook Frame Construction ────────────────────────────────────
 NS.CB_GetSpellbookFrame = function(key, botName)
     local f = NS.botSpellbookFrame
-    if f then
-        if f.SelectBot then f:SelectBot(key, botName) end
-        return f
-    end
+    if f then return f end
 
     f = CreateFrame("Frame", "CleanBotSpellbookFrame", UIParent)
     NS.CB_RegisterRootFrame(f)
@@ -1130,7 +1127,6 @@ NS.CB_GetSpellbookFrame = function(key, botName)
     end
 
     NS.botSpellbookFrame = f
-    f:SelectBot(key, botName)
     return f
 end
 
