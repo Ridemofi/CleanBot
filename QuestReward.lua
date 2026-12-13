@@ -52,13 +52,6 @@ local function CB_GetGroupBots()
     return bots
 end
 
---- True when the player has at least one tracked bot in the current group.
----@return boolean
-local function CB_HasBots()
-    local bots = CB_GetGroupBots()
-    return #bots > 0
-end
-
 -- ── Quest data collection ────────────────────────────────────────────────────
 --- Reads choice rewards from the currently open quest turn-in dialog.
 ---@return table[] choices
@@ -424,9 +417,8 @@ local function CB_BuildRewardFrame()
 end
 
 -- ── Rendering ────────────────────────────────────────────────────────────────
-local function CB_RenderRewardFrame()
+local function CB_RenderRewardFrame(bots)
     local f = CB_BuildRewardFrame()
-    local bots = CB_GetGroupBots()
     local numBots = #bots
     local numChoices = #activeChoices
 
@@ -564,7 +556,8 @@ local function CB_CheckAndShowRewards()
         return
     end
 
-    if not CB_HasBots() then
+    local bots = CB_GetGroupBots()
+    if #bots == 0 then
         CB_HideRewardFrame()
         return
     end
@@ -576,7 +569,7 @@ local function CB_CheckAndShowRewards()
     end
 
     activeChoices = choices
-    CB_RenderRewardFrame()
+    CB_RenderRewardFrame(bots)
 
     -- Retry resolution if some links weren't loaded from client cache yet
     if not allCached and retryCount < maxTries then
@@ -617,8 +610,9 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         end
     elseif event == "PARTY_MEMBERS_CHANGED" or event == "RAID_ROSTER_UPDATE" then
         if rewardFrame and rewardFrame:IsShown() then
-            if CB_HasBots() then
-                CB_RenderRewardFrame()
+            local bots = CB_GetGroupBots()
+            if #bots > 0 then
+                CB_RenderRewardFrame(bots)
             else
                 CB_HideRewardFrame()
             end
