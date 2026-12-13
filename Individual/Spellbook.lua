@@ -787,7 +787,7 @@ NS.CB_RenderSpellbook = function(key)
 end
 
 -- ── Main Spellbook Frame Construction ────────────────────────────────────
-NS.CB_GetSpellbookFrame = function(key, botName)
+NS.CB_GetSpellbookFrame = function()
     local f = NS.botSpellbookFrame
     if f then return f end
 
@@ -1120,7 +1120,7 @@ end
 -- ── Public Toggles ───────────────────────────────────────────────────────
 NS.CB_ToggleSpellbook = function(key, botName, anchor)
     if not key then return end
-    local f = NS.CB_GetSpellbookFrame(key, botName)
+    local f = NS.CB_GetSpellbookFrame()
 
     if f:IsShown() and f.botKey == key then
         f:Hide()

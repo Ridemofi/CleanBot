@@ -97,9 +97,9 @@ local function CB_NewBotEntry(name, class)
     return {
         name      = name,
         class     = class,
-        combat    = NS.CB_DefaultCombat and NS.CB_DefaultCombat(),
-        nonCombat = NS.CB_DefaultNonCombat and NS.CB_DefaultNonCombat(),
-        classData = NS.CB_DefaultClassData and NS.CB_DefaultClassData(class),
+        combat    = NS.CB_DefaultCombat(),
+        nonCombat = NS.CB_DefaultNonCombat(),
+        classData = NS.CB_DefaultClassData(class),
     }
 end
 
