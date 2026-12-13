@@ -119,6 +119,7 @@ local eventFrame = CreateFrame("Frame", "CleanBotTradeFrame")
 
 eventFrame:RegisterEvent("TRADE_SHOW")
 eventFrame:RegisterEvent("TRADE_CLOSED")
+eventFrame:RegisterEvent("PLAYER_LOGIN")
 
 eventFrame:SetScript("OnEvent", function(self, event)
     if event == "TRADE_SHOW" then
@@ -147,13 +148,9 @@ eventFrame:SetScript("OnEvent", function(self, event)
         if f and f:IsShown() then f:Hide() end
 
         activeTradeKey = nil
-    end
-end)
 
--- Hook trade slots once the UI is fully loaded.
-eventFrame:RegisterEvent("PLAYER_LOGIN")
-eventFrame:HookScript("OnEvent", function(self, event)
-    if event == "PLAYER_LOGIN" then
+    elseif event == "PLAYER_LOGIN" then
         CB_CreateTradeSlotOverlays()
+        self:UnregisterEvent("PLAYER_LOGIN")
     end
 end)
