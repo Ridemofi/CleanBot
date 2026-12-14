@@ -1298,11 +1298,7 @@ NS.CleanBot_BuildGroupTab = function()
             NS.CB_Print(CB_SingleSelectionProblem())
             return
         end
-        local popup = StaticPopup_Show("CLEANBOT_REMOVE_GROUP", name, nil, name)
-        if popup then
-            popup:SetWidth(420)
-            popup.text:SetWidth(380)
-        end
+        NS.CB_ShowWidePopup("CLEANBOT_REMOVE_GROUP", name, nil, name)
     end)
 
     addBotBtn:SetScript("OnClick", function()
@@ -1350,12 +1346,8 @@ NS.CleanBot_BuildGroupTab = function()
             NS.CB_Print("No bots selected.")
             return
         end
-        local popup = StaticPopup_Show("CLEANBOT_REMOVE_BOTS_FROM_GROUP",
+        NS.CB_ShowWidePopup("CLEANBOT_REMOVE_BOTS_FROM_GROUP",
             #bots, name, { group = name, bots = bots })
-        if popup then
-            popup:SetWidth(420)
-            popup.text:SetWidth(380)
-        end
     end)
 
     -- Initial state (roster is unknown at login → empty state until the

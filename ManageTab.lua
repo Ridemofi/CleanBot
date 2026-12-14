@@ -68,6 +68,21 @@ end
 -- tabs (GroupTab) can reuse the same edit-popup boilerplate.
 local CB_RegisterEditPopup = NS.CB_RegisterEditPopup
 
+-- Shows a StaticPopupDialog widened to 420px (380px caption).
+---@param which string   StaticPopupDialogs key.
+---@param text1 any?     First format argument for dialog text.
+---@param text2 any?     Second format argument for dialog text.
+---@param data  any?     Payload passed to OnAccept/OnCancel.
+---@return table|nil     The shown StaticPopup frame, or nil.
+NS.CB_ShowWidePopup = function(which, text1, text2, data)
+    local popup = StaticPopup_Show(which, text1, text2, data)
+    if popup then
+        popup:SetWidth(420)
+        popup.text:SetWidth(380)
+    end
+    return popup
+end
+
 -- ── Reusable "copy this text" popup ──────────────────────────────────────────
 -- Default Blizzard StaticPopup styling with a wide, pre-selected edit box so the text
 -- copies with a single Ctrl+C, plus an optional caption/body. Made draggable without
@@ -330,11 +345,7 @@ NS.CleanBot_BuildManageTab = function()
     -- ── Invite by Name ────────────────────────────────────
     local inviteByNameBtn = NS.CB_CreateButton(panel, "CleanBotInviteByNameBtn",
         "Invite by Name", 120, 24, function()
-            local popup = StaticPopup_Show("CLEANBOT_INVITE_BY_NAME")
-            if popup then
-                popup:SetWidth(420)
-                popup.text:SetWidth(380)
-            end
+            NS.CB_ShowWidePopup("CLEANBOT_INVITE_BY_NAME")
         end)
     NS.CB_AnchorWall(inviteByNameBtn, panel, "TOPLEFT")
 
@@ -761,11 +772,7 @@ NS.CleanBot_BuildManageTab = function()
             NS.CB_Print("'" .. FAVORITES_KEY .. "' is a protected preset and cannot be removed.")
             return
         end
-        local popup = StaticPopup_Show("CLEANBOT_REMOVE_PRESET", selected, nil, selected)
-        if popup then
-            popup:SetWidth(420)
-            popup.text:SetWidth(380)
-        end
+        NS.CB_ShowWidePopup("CLEANBOT_REMOVE_PRESET", selected, nil, selected)
     end)
 
     addBotBtn:SetScript("OnClick", function()
@@ -799,12 +806,8 @@ NS.CleanBot_BuildManageTab = function()
             NS.CB_Print("No bot selected.")
             return
         end
-        local popup = StaticPopup_Show("CLEANBOT_REMOVE_BOT_FROM_PRESET",
+        NS.CB_ShowWidePopup("CLEANBOT_REMOVE_BOT_FROM_PRESET",
             selected, selectedPresetName, selected)
-        if popup then
-            popup:SetWidth(420)
-            popup.text:SetWidth(380)
-        end
     end)
 
     refreshPresetList()  -- populate from saved vars on load
@@ -881,12 +884,8 @@ NS.CleanBot_BuildManageTab = function()
             NS.CB_Print("No account selected.")
             return
         end
-        local popup = StaticPopup_Show("CLEANBOT_UNLINK_ACCOUNT",
+        NS.CB_ShowWidePopup("CLEANBOT_UNLINK_ACCOUNT",
             selectedUnlinkAccount, nil, selectedUnlinkAccount)
-        if popup then
-            popup:SetWidth(420)
-            popup.text:SetWidth(380)
-        end
     end)
 
     altbotsSection:Finalize(unlinkAltBtn)
