@@ -222,9 +222,9 @@ describe("Bridge command routing", function()
         assert.equals(0, requestedGlobal)
         assert.same({ "Bot" }, requestedSingle)
 
-        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "STRATEGY_ACK~BOT~Bot~123-strat-2~C~0~0~0~RATE_LIMIT")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "STRATEGY_ACK~BOT~Bot%7E1~123-strat-2~C~0~0~0~RATE_LIMIT")
         assert.equals(0, requestedGlobal)
-        assert.same({ "Bot", "Bot" }, requestedSingle)
+        assert.same({ "Bot", "Bot~1" }, requestedSingle)
 
         Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "STRATEGY_ACK~GROUP~~123-strat-3~C~1~1~0~OK")
         assert.equals(1, requestedGlobal)
@@ -1047,6 +1047,108 @@ describe("Bridge bank withdraw (ITEM_ACTION BANK_WITHDRAW)", function()
         assert.is_not_nil(tok)
         Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_ACTION~Bot~" .. tok .. "~BANK_WITHDRAW~5678~OK~OK~1")
         assert.is_nil(NS.withdrawPending[tok])
+    end)
+end)
+
+describe("Bridge bank fetch (GET~BANK and BANK_* packets)", function()
+    local rawLine = "|cffffffff|Hitem:5678|h[Bank Thing]|h|r x3"
+
+    before_each(function()
+        Mock.reset()
+        CleanBot_PartyBots = { bot = { name = "Bot" } }
+        NS.bridgeState = "present"
+        NS.debugBridgeOverride = nil
+        NS.pendingBankRequests = {}
+        Mock.party = 1
+    end)
+
+    it("collects BANK_BEGIN / BANK_ITEM / BANK_END into entry.bank.items and clears pending token", function()
+        NS.CB_FetchBank("bot", "Bot")
+        assert.equals(1, #Mock.addon)
+        local tok = strmatch(Mock.addon[1].text, "^GET~BANK~Bot~([^~]+)$")
+        assert.is_not_nil(tok)
+        assert.is_true(CleanBot_PartyBots.bot.awaitingBank)
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "BANK_BEGIN~Bot~" .. tok)
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "BANK_ITEM~Bot~" .. tok .. "~" .. NS.CB_UrlEncode(rawLine))
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "BANK_END~Bot~" .. tok)
+
+        assert.is_nil(NS.pendingBankRequests[tok])
+        assert.is_false(CleanBot_PartyBots.bot.awaitingBank)
+        assert.equals(1, #CleanBot_PartyBots.bot.bank.items)
+        assert.equals(3, CleanBot_PartyBots.bot.bank.items[1].count)
+    end)
+
+    it("preserves previous bank items when BANK_ERROR arrives before BANK_END", function()
+        local prev = { { link = "|cffffffff|Hitem:1111|h[Old]|h|r", count = 1 } }
+        CleanBot_PartyBots.bot.bank = { items = prev }
+
+        NS.CB_FetchBank("bot", "Bot")
+        local tok = strmatch(Mock.addon[1].text, "^GET~BANK~Bot~([^~]+)$")
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "BANK_BEGIN~Bot~" .. tok)
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "BANK_ERROR~Bot~" .. tok .. "~RATE_LIMIT")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "BANK_END~Bot~" .. tok)
+
+        assert.is_nil(NS.pendingBankRequests[tok])
+        assert.is_false(CleanBot_PartyBots.bot.awaitingBank)
+        assert.equals(prev, CleanBot_PartyBots.bot.bank.items)
+    end)
+
+    it("ignores BANK_ITEM packets with an unknown token", function()
+        NS.CB_FetchBank("bot", "Bot")
+        local tok = strmatch(Mock.addon[1].text, "^GET~BANK~Bot~([^~]+)$")
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "BANK_BEGIN~Bot~" .. tok)
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "BANK_ITEM~Bot~wrong-tok~" .. NS.CB_UrlEncode(rawLine))
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "BANK_END~Bot~" .. tok)
+
+        assert.equals(0, #CleanBot_PartyBots.bot.bank.items)
+    end)
+end)
+
+describe("Bridge bank deposit (RUN~ITEM_DEPOSIT_EXACT and ITEM_DEPOSIT_EXACT~)", function()
+    local cell = { bag = 1, slot = 4, itemId = 5678, count = 2, itemLink = "|cffffffff|Hitem:5678|h[Ore]|h|r" }
+
+    before_each(function()
+        Mock.reset()
+        CleanBot_PartyBots = { bot = { name = "Bot" }, ["bot~1"] = { name = "Bot~1" } }
+        NS.bridgeState = "present"
+        NS.debugBridgeOverride = nil
+        Mock.party = 1
+    end)
+
+    it("sends RUN~ITEM_DEPOSIT_EXACT with exact coordinates for BANK_DEPOSIT and GBANK_DEPOSIT", function()
+        assert.is_true(NS.CB_BridgeDepositItem("Bot", "BANK_DEPOSIT", cell))
+        assert.is_true(NS.CB_BridgeDepositItem("Bot", "GBANK_DEPOSIT", cell))
+        assert.equals(2, #Mock.addon)
+        assert.is_not_nil(strmatch(Mock.addon[1].text, "^RUN~ITEM_DEPOSIT_EXACT~Bot~[^~]+~BANK_DEPOSIT~1~4~5678~2$"))
+        assert.is_not_nil(strmatch(Mock.addon[2].text, "^RUN~ITEM_DEPOSIT_EXACT~Bot~[^~]+~GBANK_DEPOSIT~1~4~5678~2$"))
+    end)
+
+    it("returns false without sending when bridge is absent, coordinates are missing, or itemId <= 0", function()
+        assert.is_false(NS.CB_BridgeDepositItem("Bot", "BANK_DEPOSIT", { itemId = 5678 }))
+        assert.is_false(NS.CB_BridgeDepositItem("Bot", "BANK_DEPOSIT", { bag = 1, slot = 4, itemId = 0 }))
+        NS.bridgeState = "absent"
+        assert.is_false(NS.CB_BridgeDepositItem("Bot", "BANK_DEPOSIT", cell))
+        assert.equals(0, #Mock.addon)
+    end)
+
+    it("decodes URL-encoded bot name and schedules reconcile on OK and generic ERR", function()
+        local reconciled = {}
+        local oldReconcile = NS.CB_ScheduleReconcile
+        NS.CB_ScheduleReconcile = function(key, name)
+            reconciled[#reconciled + 1] = { key = key, name = name }
+        end
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "ITEM_DEPOSIT_EXACT~Bot%7E1~dep1~OK~OK~BANK_DEPOSIT~1~4~5678~2~2")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "ITEM_DEPOSIT_EXACT~Bot%7E1~dep2~ERR~FAILED~GBANK_DEPOSIT~1~4~5678~2~0")
+
+        NS.CB_ScheduleReconcile = oldReconcile
+        assert.same({
+            { key = "bot~1", name = "Bot~1" },
+            { key = "bot~1", name = "Bot~1" },
+        }, reconciled)
     end)
 end)
 
