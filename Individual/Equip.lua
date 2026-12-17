@@ -355,7 +355,8 @@ end
 local INSPECT_TIMEOUT = 1.0
 
 local inspectQueue   = {}    -- { key, unit } entries waiting to be inspected
-local waitFrame      = nil   -- active fallback timer
+local waitFrame      = nil   -- single reused fallback timer frame
+local waitElapsed    = 0
 local current        = nil   -- the in-flight entry { key, unit }, or nil when idle
 
 local processNextInspect     -- forward declaration
@@ -363,7 +364,6 @@ local processNextInspect     -- forward declaration
 local function cancelWait()
     if waitFrame then
         waitFrame:SetScript("OnUpdate", nil)
-        waitFrame = nil
     end
 end
 
@@ -382,18 +382,21 @@ local function finishCurrent(refresh)
     processNextInspect()
 end
 
+local function onWaitUpdate(self, dt)
+    waitElapsed = waitElapsed + dt
+    if waitElapsed >= INSPECT_TIMEOUT then
+        finishCurrent(false)
+    end
+end
+
 -- Fallback-only timer: advance (without repainting — see INSPECT_TIMEOUT note)
 -- if INSPECT_TALENT_READY never arrives for this unit.
 local function startWait()
-    cancelWait()
-    local elapsed = 0
-    waitFrame = CreateFrame("Frame")
-    waitFrame:SetScript("OnUpdate", function(self, dt)
-        elapsed = elapsed + dt
-        if elapsed >= INSPECT_TIMEOUT then
-            finishCurrent(false)
-        end
-    end)
+    waitElapsed = 0
+    if not waitFrame then
+        waitFrame = CreateFrame("Frame")
+    end
+    waitFrame:SetScript("OnUpdate", onWaitUpdate)
 end
 
 processNextInspect = function()
