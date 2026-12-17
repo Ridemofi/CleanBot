@@ -2697,6 +2697,8 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
                         NS.CB_PlaySellSound()
                     end
                 end
+            elseif action == "SELL_GREY" and reason == "TRADE_ACTIVE" and NS.CB_Print then
+                NS.CB_Print(string.format("%s: cannot sell items while trading.", name))
             end
             if status ~= "OK" and isWithdraw and reason == "BANKER_NOT_FOUND" then
                 StaticPopup_Show("CLEANBOT_NO_BANKER", name)
