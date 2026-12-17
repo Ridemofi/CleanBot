@@ -217,7 +217,6 @@ repair cost and rest-XP are present but unused.
    `RunAwayAction` calls `Flee`, which repositions near a friendly or uses `FleeManager`.
    Those internal actions perform one movement per call (no loop) — see
    `playerbot-strategies.md` → "Movement modes" for the source-verified breakdown.
-6. **`stance`** (`Stances.cpp:240–280`) — bot combat posture and positioning: `stance ?` (queries current stance), `stance show` (places a map ping at calculated position), or `stance near|tank|turnback|behind`.
 
 ### Lower priority / situational
 `mail` / `sendmail`, `taxi`, info queries `position` / `los` /

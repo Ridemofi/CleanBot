@@ -96,7 +96,7 @@ set to Focus Down makes its Healer-DPS damage assist the group's kill target).
 |---|---|---|
 | `threat` | ✅ | Vetoes (×0) any threat-generating action once the bot's threat reaches **80%** of the *tank's* threat — AoE actions already at **50%**. Bypassed when solo or when the `"neglect threat"` value is set. Threat is measured relative to the tank (`ThreatValues.cpp`), so see conflict #2. |
 | `focus` | ✅ | FocusMultiplier vetoes **all AoE actions (except heals) and debuffs on attackers** — pure priority-target damage. CleanBot calls this **"Focus Fire"** and bundles it with **"AoE Rotation"** (`aoe`) in the DPS role's exclusive **"Rotation"** dropdown (the third option, "Balanced", leaves both off) — the two hard-conflict (see conflict #1), so a single selector enforces it. |
-| `wait for attack` | ✅ | Vetoes **every** action except a whitelist (keep-safe-distance, `dps assist`, `set facing`, pull actions) until `wait for attack time` seconds after combat starts. Heals are **not** whitelisted — bots genuinely wait to heal too. Requires a group and a real-player master; skipped against player targets. |
+| `wait for attack` | ✅ | Vetoes **every** action except a whitelist (keep-safe-distance, `avoid aoe`, `dps assist`, `set facing`, pull actions) until `wait for attack time` seconds after combat starts. Heals are **not** whitelisted — bots genuinely wait to heal too. Requires a group and a real-player master; skipped against player targets. |
 | `cast time` | ✅ | Deprioritizes (×0.1) eligible current-target casts whose cast time exceeds the target's estimated remaining life at current group DPS. Lower-priority casts can still execute. "Smart Cast Time" checkbox in the Timing Controls section (default-on, universal); pure on/off — no value (the threshold is computed dynamically), so it is a checkbox, not a slider. |
 | `save mana` | ✅ | Healer-only: below the config mana threshold, vetoes heals that are mana-inefficient relative to the damage actually being taken (tanks get more lenient rules than non-tanks). |
 | `passive` | ✅ | PassiveMultiplier vetoes essentially everything — the "stand there" switch. "Passive" checkbox in the Commands tab (sent as `co +/-passive`; parse-only entry in `STRATEGY_MAP`). |
@@ -300,7 +300,7 @@ Movement outcomes depend on active triggers, targets, and whether the actions ca
    cutoff, so `threat` + `aoe` vetoes affected actions while threat remains at or above the threshold.
 3. **`wait for attack` vetoes everything** not on its whitelist until the timer —
    including heals, `aggressive`/`grind` target acquisition, and `pvp` attacks. This
-   is by design (the whitelist keeps `dps assist`, facing, and pull actions alive).
+   is by design (the whitelist keeps `avoid aoe`, `dps assist`, facing, and pull actions alive).
 4. **`passive` vetoes all offense** — anything not on PassiveMultiplier's small
    allow-list is dead while it's on.
 5. **`close` vs `ranged`** — reach-melee (HIGH+1) vs flee-when-near (MOVE+4): with
