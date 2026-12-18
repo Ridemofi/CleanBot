@@ -918,32 +918,22 @@ invTickFrame:SetScript("OnUpdate", function(self, dt)
             end
         end
 
-        if entry.awaitingInventory then
+        if entry.awaitingInventory and entry.invStaging then
             entry.invTimeout = (entry.invTimeout or 0) + dt
             if entry.invTimeout >= NS.WHISPER_SILENCE then
                 entry.awaitingInventory = false
                 entry.invTimeout        = 0
 
-                -- Whisper path only (marked by invStaging): atomically swap the
-                -- freshly-staged items in (replacing the preserved stale set) so
-                -- a refresh updates cleanly, then fetch money/bag separately so
-                -- its reply arrives on its own and isn't swallowed here.
-                -- On the bridge path invStaging is nil and INV_END has normally
-                -- already rendered; this branch is just a safety-net flag clear.
                 -- Only swap when the reply actually arrived: a lost/late reply times
                 -- out with empty staging, and overwriting would wipe a good list.
-                if entry.invStaging then
-                    if entry.invReplyArrived and entry.inventory then
-                        entry.inventory.items = entry.invStaging
-                        entry.inventoryAt     = GetTime()
-                        -- Inventory just changed (e.g. Sell Trash) — force past the TTL so the
-                        -- bag/money totals reflect the new state (in-flight dedup still applies).
-                        NS.CB_FetchStats(entry, true)
-                    end
-                    entry.invStaging      = nil
-                    entry.invReplyArrived = nil
-                    entry.curItemSection  = nil
+                if entry.invReplyArrived and entry.inventory then
+                    entry.inventory.items = entry.invStaging
+                    entry.inventoryAt     = GetTime()
+                    NS.CB_FetchStats(entry, true)
                 end
+                entry.invStaging      = nil
+                entry.invReplyArrived = nil
+                entry.curItemSection  = nil
 
                 local f = NS.botInventoryFrames and NS.botInventoryFrames[key]
                 if f and f:IsShown() then
@@ -1076,6 +1066,23 @@ invTickFrame:SetScript("OnUpdate", function(self, dt)
         end
     end
 
+    if NS.pendingInvRequests then
+        local now = GetTime()
+        for token, req in pairs(NS.pendingInvRequests) do
+            if now >= req.expires then
+                NS.pendingInvRequests[token] = nil
+                local entry = CleanBot_PartyBots[req.key]
+                if entry and entry.awaitingInventory and not entry.invStaging then
+                    entry.awaitingInventory = false
+                    local f = NS.botInventoryFrames and NS.botInventoryFrames[req.key]
+                    if f and NS.CB_SetInventoryLoading then
+                        NS.CB_SetInventoryLoading(f, false)
+                    end
+                end
+            end
+        end
+    end
+
     -- Safety net for in-flight Bridge spec list requests (clears fetching flag on timeout)
     if NS.pendingSpecListRequests then
         local now = GetTime()
@@ -1165,6 +1172,7 @@ invTickFrame:SetScript("OnUpdate", function(self, dt)
 end)
 
 NS.pendingBankRequests = NS.pendingBankRequests or {}
+NS.pendingInvRequests = NS.pendingInvRequests or {}
 
 NS.CB_FetchProfessions = function(key, botName, force)
     if not key then return end
@@ -1318,9 +1326,6 @@ NS.CB_FetchInventory = function(key, botName, manual)
         -- In-flight flag drives the loading overlay AND the interaction lock; cleared in
         -- CB_RenderInventory when data lands (or by the silence-timeout tick as a safety net).
         entry.awaitingInventory = true
-        entry.invTimeout        = 0
-        entry.curItemSection    = nil    -- reset header-routed staging for the new collection
-        entry.invReplyArrived   = false  -- set true when the reply (header/item) actually lands
 
         -- Overlay policy: always for a first (empty) load or manual refresh button click, but
         -- for background auto-reconciles of an already-rendered grid only on the whisper path.
@@ -1331,11 +1336,17 @@ NS.CB_FetchInventory = function(key, botName, manual)
         end
 
         if useBridge then
-            if NS.CB_FetchStats then
-                NS.CB_FetchStats(entry, true)
-            end
             local token = CB_NextToken("exinv")
-            CB_SendBridge("GET~INVENTORY_EXACT~" .. CB_UrlEncode(botName) .. "~" .. token)
+            NS.pendingInvRequests[token] = {
+                key = key,
+                items = {},
+                bagTotal = 0,
+                bagUsed = 0,
+                bagRecords = 0,
+                expires = GetTime() + 2.5,
+                failed = false,
+            }
+            CB_SendBridge("GET~INVENTORY_V2~" .. CB_UrlEncode(botName) .. "~" .. token)
             return
         end
 
@@ -1343,7 +1354,10 @@ NS.CB_FetchInventory = function(key, botName, manual)
         -- whisper finalize (swap + stats fetch). Fresh replies are collected here and only
         -- swapped into entry.inventory.items atomically once collection completes.
         -- Raw send: this already runs from the queue.
-        entry.invStaging = {}
+        entry.invTimeout      = 0
+        entry.curItemSection  = nil
+        entry.invReplyArrived = false
+        entry.invStaging      = {}
         CB_SendBotCommandRaw(botName, "items")
     end)
 end
@@ -2518,47 +2532,46 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
                 NS.CB_SetInventoryLoading(f, false)
             end
 
-        -- ── Exact physical inventory packets (INVENTORY_EXACT_V1) ────────
+        -- ── Exact physical inventory packets (INVENTORY_V2) ──────────────
         elseif msg and strsub(msg, 1, 16) == "INV_EXACT_BEGIN~" then
             local rest = strsub(msg, 17)
-            local name = NS.CB_SplitOnce(rest, "~")
-            local key  = strlower(name)
-            local entry = CleanBot_PartyBots[key]
-            if entry then
-                entry.inventory = entry.inventory or {}
-                entry.inventory.items = {}
-                entry.inventory.exactBagTotal = 0
+            local name, token = NS.CB_SplitOnce(rest, "~")
+            local req = NS.pendingInvRequests[token]
+            if req and req.key == strlower(name) then
+                req.expires = GetTime() + 2.5
             end
 
         elseif msg and strsub(msg, 1, 8) == "INV_BAG~" then
             -- INV_BAG~<botName>~<token>~<kind>~<bag>~<slotStart>~<slotCount>~<bagItemId>
             local rest = strsub(msg, 9)
             local name, r2 = NS.CB_SplitOnce(rest, "~")
-            local _, r3 = NS.CB_SplitOnce(r2, "~")
+            local token, r3 = NS.CB_SplitOnce(r2, "~")
             local kind, r4 = NS.CB_SplitOnce(r3, "~")
             local _, r5 = NS.CB_SplitOnce(r4, "~")
             local _, r6 = NS.CB_SplitOnce(r5, "~")
             local slotCount = NS.CB_SplitOnce(r6, "~")
-            local key = strlower(name)
-            local entry = CleanBot_PartyBots[key]
-            if entry and entry.inventory and (kind == "BACKPACK" or kind == "BAG") then
-                local count = tonumber(slotCount) or 0
-                entry.inventory.exactBagTotal = (entry.inventory.exactBagTotal or 0) + count
-                entry.inventory.bagTotal = entry.inventory.exactBagTotal
+            local req = NS.pendingInvRequests[token]
+            if req and req.key == strlower(name) then
+                req.bagRecords = req.bagRecords + 1
+                if kind == "BACKPACK" or kind == "BAG" then
+                    req.bagTotal = req.bagTotal + (tonumber(slotCount) or 0)
+                end
+                req.expires = GetTime() + 2.5
             end
 
         elseif msg and strsub(msg, 1, 13) == "INV_ITEM_LOC~" then
-            -- INV_ITEM_LOC~<botName>~<token>~<srcBag>~<srcSlot>~<itemId>~<count>~<isSoulbound>
+            -- INV_ITEM_LOC~<botName>~<token>~<srcBag>~<srcSlot>~<itemId>~<count>~<isSoulbound>~<guidCounter>[~<class>~<quality>~<isKey>]
             local rest = strsub(msg, 14)
             local name, r2 = NS.CB_SplitOnce(rest, "~")
-            local _, r3 = NS.CB_SplitOnce(r2, "~")
+            local token, r3 = NS.CB_SplitOnce(r2, "~")
             local srcBag, r4 = NS.CB_SplitOnce(r3, "~")
             local srcSlot, r5 = NS.CB_SplitOnce(r4, "~")
             local itemId, r6 = NS.CB_SplitOnce(r5, "~")
-            local count, isSoulbound = NS.CB_SplitOnce(r6, "~")
-            local key = strlower(name)
-            local entry = CleanBot_PartyBots[key]
-            if entry and entry.inventory then
+            local count, r7 = NS.CB_SplitOnce(r6, "~")
+            local isSoulbound, r8 = NS.CB_SplitOnce(r7, "~")
+            local guid = NS.CB_SplitOnce(r8, "~")
+            local req = NS.pendingInvRequests[token]
+            if req and req.key == strlower(name) then
                 local numId = tonumber(itemId) or 0
                 local numCount = tonumber(count) or 1
                 local numBag = tonumber(srcBag) or 0
@@ -2567,7 +2580,7 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
                 if not link then
                     link = "|cffffffff|Hitem:" .. numId .. ":0:0:0:0:0:0:0:0|h[" .. (itemName or ("Item " .. numId)) .. "]|h|r"
                 end
-                local items = entry.inventory.items
+                local items = req.items
                 items[#items + 1] = {
                     link = link,
                     count = numCount,
@@ -2575,26 +2588,73 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
                     slot = numSlot,
                     itemId = numId,
                     soulbound = (isSoulbound == "1" or isSoulbound == "true"),
+                    -- Decimal text on purpose: the server counter can exceed double precision.
+                    guid = guid,
                 }
+                if not (numBag == 255 and numSlot >= 86) then
+                    req.bagUsed = req.bagUsed + 1
+                end
+                req.expires = GetTime() + 2.5
+            end
+
+        -- INV_EXACT_ERROR~<botName>~<token>~<reason>
+        elseif msg and strsub(msg, 1, 16) == "INV_EXACT_ERROR~" then
+            local rest = strsub(msg, 17)
+            local name, r2 = NS.CB_SplitOnce(rest, "~")
+            local token = NS.CB_SplitOnce(r2, "~")
+            local req = NS.pendingInvRequests[token]
+            if req and req.key == strlower(name) then
+                req.failed = true
+                req.expires = GetTime() + 2.5
+            end
+
+        -- INV_TOTALS~<botName>~<token>~<moneyCopper>~<bagRecords>~<itemCount>
+        elseif msg and strsub(msg, 1, 11) == "INV_TOTALS~" then
+            local rest = strsub(msg, 12)
+            local name, r2 = NS.CB_SplitOnce(rest, "~")
+            local token, r3 = NS.CB_SplitOnce(r2, "~")
+            local money, r4 = NS.CB_SplitOnce(r3, "~")
+            local bagRecords, itemCount = NS.CB_SplitOnce(r4, "~")
+            local req = NS.pendingInvRequests[token]
+            if req and req.key == strlower(name) then
+                req.totals = { money = tonumber(money), bagRecords = tonumber(bagRecords), itemCount = tonumber(itemCount) }
+                req.expires = GetTime() + 2.5
             end
 
         elseif msg and strsub(msg, 1, 14) == "INV_EXACT_END~" then
             local rest = strsub(msg, 15)
-            local name = NS.CB_SplitOnce(rest, "~")
+            local name, token = NS.CB_SplitOnce(rest, "~")
             local key  = strlower(name)
-            local entry = CleanBot_PartyBots[key]
-            if entry then
-                entry.awaitingInventory = false
-                entry.inventoryAt = GetTime()
-                if entry.inventory then
-                    entry.inventory.bagUsed = #entry.inventory.items
+            local req = NS.pendingInvRequests[token]
+            if req and req.key == key then
+                NS.pendingInvRequests[token] = nil
+                local entry = CleanBot_PartyBots[key]
+                local totals = req.totals
+                if entry then
+                    entry.awaitingInventory = false
                 end
-            end
-            local f = NS.botInventoryFrames and NS.botInventoryFrames[key]
-            if f and f:IsShown() then
-                NS.CB_RenderInventory(key)
-            elseif f and NS.CB_SetInventoryLoading then
-                NS.CB_SetInventoryLoading(f, false)
+                if entry and not req.failed and totals and totals.bagRecords == req.bagRecords and totals.itemCount == #req.items then
+                    local inv = entry.inventory
+                    inv.items         = req.items
+                    inv.bagTotal      = req.bagTotal
+                    inv.bagUsed       = req.bagUsed
+                    entry.inventoryAt = GetTime()
+                    local copper = totals.money
+                    entry.money = {
+                        gold   = math.floor(copper / 10000),
+                        silver = math.floor(copper % 10000 / 100),
+                        copper = copper % 100,
+                    }
+                    if NS.CB_UpdateTabData then
+                        NS.CB_UpdateTabData(key)
+                    end
+                end
+                local f = NS.botInventoryFrames and NS.botInventoryFrames[key]
+                if f and f:IsShown() then
+                    NS.CB_RenderInventory(key)
+                elseif f and NS.CB_SetInventoryLoading then
+                    NS.CB_SetInventoryLoading(f, false)
+                end
             end
 
         -- ── Formation packets (GET~FORMATIONS / RUN~FORMATION) ───────────

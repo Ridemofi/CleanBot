@@ -1107,6 +1107,95 @@ describe("Bridge bank fetch (GET~BANK and BANK_* packets)", function()
     end)
 end)
 
+describe("Bridge inventory V2 (GET~INVENTORY_V2)", function()
+    before_each(function()
+        Mock.reset()
+        CleanBot_PartyBots = { bot = { name = "Bot" } }
+        NS.bridgeState = "present"
+        NS.debugBridgeOverride = nil
+        NS.pendingInvRequests = {}
+        Mock.party = 1
+    end)
+
+    it("commits bags, items with decimal guid, keyring-excluded bagUsed, and money on INV_EXACT_END", function()
+        NS.CB_FetchInventory("bot", "Bot")
+        assert.equals(1, #Mock.addon)
+        local tok = strmatch(Mock.addon[1].text, "^GET~INVENTORY_V2~Bot~([^~]+)$")
+        assert.is_not_nil(tok)
+        assert.is_true(CleanBot_PartyBots.bot.awaitingInventory)
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_EXACT_BEGIN~Bot~" .. tok)
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_BAG~Bot~" .. tok .. "~BACKPACK~255~23~16~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_BAG~Bot~" .. tok .. "~BAG~19~0~20~4500")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_BAG~Bot~" .. tok .. "~BAG~20~0~0~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_BAG~Bot~" .. tok .. "~BAG~21~0~0~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_BAG~Bot~" .. tok .. "~BAG~22~0~0~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_BAG~Bot~" .. tok .. "~KEYRING~255~86~32~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_ITEM_LOC~Bot~" .. tok .. "~19~0~1234~3~1~18446744073709551615~15~2~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_ITEM_LOC~Bot~" .. tok .. "~255~86~9999~1~0~42~13~1~1")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_TOTALS~Bot~" .. tok .. "~12345~6~2")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_EXACT_END~Bot~" .. tok)
+
+        local bot = CleanBot_PartyBots.bot
+        assert.is_nil(NS.pendingInvRequests[tok])
+        assert.is_false(bot.awaitingInventory)
+        assert.equals(2, #bot.inventory.items)
+        assert.equals("18446744073709551615", bot.inventory.items[1].guid)
+        assert.equals(36, bot.inventory.bagTotal)
+        assert.equals(1, bot.inventory.bagUsed)
+        assert.equals(1, bot.money.gold)
+        assert.equals(23, bot.money.silver)
+        assert.equals(45, bot.money.copper)
+    end)
+
+    it("preserves previous items when INV_EXACT_ERROR reports INCOMPLETE", function()
+        local prev = { { link = "|cffffffff|Hitem:1111|h[Old]|h|r", count = 1 } }
+        CleanBot_PartyBots.bot.inventory = { items = prev }
+
+        NS.CB_FetchInventory("bot", "Bot")
+        local tok = strmatch(Mock.addon[1].text, "^GET~INVENTORY_V2~Bot~([^~]+)$")
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_EXACT_BEGIN~Bot~" .. tok)
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_ITEM_LOC~Bot~" .. tok .. "~19~0~1234~1~0~77~15~0~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_EXACT_ERROR~Bot~" .. tok .. "~INCOMPLETE")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_EXACT_END~Bot~" .. tok)
+
+        assert.is_nil(NS.pendingInvRequests[tok])
+        assert.is_false(CleanBot_PartyBots.bot.awaitingInventory)
+        assert.equals(prev, CleanBot_PartyBots.bot.inventory.items)
+    end)
+
+    it("preserves previous items when INV_TOTALS bagRecords or itemCount mismatches", function()
+        local prev = { { link = "|cffffffff|Hitem:1111|h[Old]|h|r", count = 1 } }
+        CleanBot_PartyBots.bot.inventory = { items = prev }
+
+        NS.CB_FetchInventory("bot", "Bot")
+        local tok = strmatch(Mock.addon[1].text, "^GET~INVENTORY_V2~Bot~([^~]+)$")
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_EXACT_BEGIN~Bot~" .. tok)
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_BAG~Bot~" .. tok .. "~BACKPACK~255~23~16~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_TOTALS~Bot~" .. tok .. "~500~6~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_EXACT_END~Bot~" .. tok)
+
+        assert.is_nil(NS.pendingInvRequests[tok])
+        assert.is_false(CleanBot_PartyBots.bot.awaitingInventory)
+        assert.equals(prev, CleanBot_PartyBots.bot.inventory.items)
+    end)
+
+    it("ignores 0.5s whisper silence on bridge path and clears after 2.5s safety timeout", function()
+        NS.CB_FetchInventory("bot", "Bot")
+        local tok = strmatch(Mock.addon[1].text, "^GET~INVENTORY_V2~Bot~([^~]+)$")
+
+        Mock.tick(0.6)
+        assert.is_true(CleanBot_PartyBots.bot.awaitingInventory)
+        assert.is_not_nil(NS.pendingInvRequests[tok])
+
+        Mock.tick(2.0)
+        assert.is_nil(NS.pendingInvRequests[tok])
+        assert.is_false(CleanBot_PartyBots.bot.awaitingInventory)
+    end)
+end)
+
 describe("Bridge bank deposit (RUN~ITEM_DEPOSIT_EXACT and ITEM_DEPOSIT_EXACT~)", function()
     local cell = { bag = 1, slot = 4, itemId = 5678, count = 2, itemLink = "|cffffffff|Hitem:5678|h[Ore]|h|r" }
 
@@ -1653,7 +1742,10 @@ describe("INV_END and INV_EXACT_END record inventoryAt timestamp", function()
     end)
 
     it("sets inventoryAt on INV_EXACT_END", function()
-        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_EXACT_END~Artemis")
+        NS.pendingInvRequests = { t1 = { key = "artemis", items = {}, bagTotal = 0, bagUsed = 0, bagRecords = 0, expires = 9999, failed = false } }
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_EXACT_BEGIN~Artemis~t1")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_TOTALS~Artemis~t1~12345~0~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INV_EXACT_END~Artemis~t1")
         assert.is_not_nil(CleanBot_PartyBots.artemis.inventoryAt)
     end)
 end)
@@ -1961,63 +2053,6 @@ describe("Centralized token generation (CB_NextToken)", function()
         assert.is_nil(NS.withdrawPending[token])
     end)
 end)
-
-describe("CB_DoFetchInventory bridge stats synchronization", function()
-    local origFetchStats = NS.CB_FetchStats
-    local statsCalls
-
-    local function restore()
-        NS.CB_FetchStats = origFetchStats
-    end
-
-    before_each(function()
-        Mock.reset()
-        Mock.party = 1
-        statsCalls = {}
-        NS.CB_FetchStats = function(entry, force)
-            table.insert(statsCalls, { entry = entry, force = force })
-        end
-        CleanBot_PartyBots = { artemis = { name = "Artemis" } }
-    end)
-
-    it("triggers CB_FetchStats with force=true on background bridge fetch", function()
-        NS.bridgeState = "present"
-        NS.CB_FetchInventory("artemis", "Artemis", false)
-
-        assert.equals(1, #statsCalls)
-        assert.equals(CleanBot_PartyBots.artemis, statsCalls[1].entry)
-        assert.is_true(statsCalls[1].force)
-
-        local sent = Mock.addon[1].text
-        assert.is_true(sent:find("^GET~INVENTORY_EXACT~Artemis~") ~= nil)
-        restore()
-    end)
-
-    it("triggers CB_FetchStats with force=true on manual bridge fetch (Refresh)", function()
-        NS.bridgeState = "present"
-        NS.CB_FetchInventory("artemis", "Artemis", true)
-
-        assert.equals(1, #statsCalls)
-        assert.equals(CleanBot_PartyBots.artemis, statsCalls[1].entry)
-        assert.is_true(statsCalls[1].force)
-
-        local sent = Mock.addon[1].text
-        assert.is_true(sent:find("^GET~INVENTORY_EXACT~Artemis~") ~= nil)
-        restore()
-    end)
-
-    it("does not call CB_FetchStats in CB_DoFetchInventory when bridge is absent", function()
-        NS.bridgeState = "absent"
-        NS.CB_FetchInventory("artemis", "Artemis", true)
-
-        assert.equals(0, #statsCalls)
-        assert.is_not_nil(CleanBot_PartyBots.artemis.invStaging)
-        restore()
-    end)
-
-    restore()
-end)
-
 
 describe("Bridge detection lifecycle", function()
     local nsNames = { "CB_SendBotCommand", "CB_RefreshSelfBotCheckbox", "CleanBot_RefreshTabs",

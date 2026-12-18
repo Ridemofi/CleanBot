@@ -148,7 +148,7 @@ allowlisted, so they whisper and their replies arrive via `CHAT_MSG_WHISPER` as 
 | `GET~STATES~<token>` | Framed strategy snapshot | `STATES_BEGIN~` / `STATE_BEGIN~` / `STATE_ITEM~` / `STATE_END~` / `STATES_END~` / `STATE_ABORT~` |
 | `GET~STATE~<botName>~<token>` | Single-bot strategy snapshot | `STATE_BEGIN~` / `STATE_ITEM~` / `STATE_END~` / `STATE_ABORT~` |
 | `GET~INVENTORY~<botName>~inv` | Bot's bag contents + money | `INV_BEGIN~` / `INV_SUMMARY~` / `INV_ITEM~` / `INV_END~` |
-| `GET~INVENTORY_EXACT~<botName>~<token>` | Bot's bag contents with exact coordinates (`INVENTORY_EXACT_V1`) | `INV_EXACT_BEGIN~` / `INV_BAG~` / `INV_ITEM_LOC~` / `INV_EXACT_END~` |
+| `GET~INVENTORY_V2~<botName>~<token>` | Bot's exact bag contents + `guidCounter` + money/counts (`INVENTORY_V2`) | `INV_EXACT_BEGIN~` / `INV_BAG~` / `INV_ITEM_LOC~` / `INV_TOTALS~` (or `INV_EXACT_ERROR~`) / `INV_EXACT_END~` |
 | `GET~BANK~<botName>~<token>` | Bot's bank contents | `BANK_BEGIN~` / `BANK_ITEM~` / `BANK_ERROR~` / `BANK_END~` |
 | `GET~SPELLBOOK~<botName>~<token>` | Bot's spellbook | `SB_BEGIN~` / `SB_ITEM~` / `SB_END~` (`SPELLBOOK_*` alias) |
 | `GET~QUESTS~ALL~<botName>~quests` | Bot's quest log | `QUESTS_BEGIN~` / `QUESTS_ITEM~` / `QUESTS_END~` |
@@ -208,11 +208,12 @@ skip tokens they do not use.
 | `QUESTS_END~<name>~<token>~<mode>` | — | Renders if the quest frame is open |
 | `QUESTS_DONE~<token>~<mode>` | batch completion | Available on server; not currently handled by CleanBot |
 | `QUEST_REWARD_POLICY~AUTO\|MANUAL` | policy update | Available on server; not currently handled by CleanBot |
-| `INV_EXACT_BEGIN~<name>~<token>` | — | Resets exact inventory staging |
-| `INV_BAG~<name>~<token>~<kind>~<bag>~<slotStart>~<slotCount>~<bagItemId>` | bag layout | Accumulates exact bag totals |
-| `INV_ITEM_LOC~<name>~<token>~<bag>~<slot>~<itemId>~<count>~<soulbound>` | one item with coordinates | Staged with bag/slot/itemId |
-| `INV_EXACT_ERROR~<name>~<token>~<reason>` | exact inventory error (e.g. `RATE_LIMIT`) | Closes staging and surfaces error |
-| `INV_EXACT_END~<name>~<token>` | — | Finalizes exact inventory and renders |
+| `INV_EXACT_BEGIN~<name>~<token>` | — | Validates pending `token`/`key` and refreshes 2.5s timeout |
+| `INV_BAG~<name>~<token>~<kind>~<bag>~<slotStart>~<slotCount>~<bagItemId>` | bag layout | Counts `bagRecords` and accumulates `bagTotal` (`BACKPACK`/`BAG`) |
+| `INV_ITEM_LOC~<name>~<token>~<bag>~<slot>~<itemId>~<count>~<soulbound>~<guidCounter>~<class>~<quality>~<isKey>` | one item with coordinates + decimal `guidCounter` | Staged with bag/slot/itemId/`guid`; increments `bagUsed` excluding keyring (`bag == 255 and slot >= 86`) |
+| `INV_EXACT_ERROR~<name>~<token>~<reason>` | exact inventory error (`NO_BOT`, `FORBIDDEN`, `INCOMPLETE`, `RATE_LIMIT`) | Marks pending request failed (previous items preserved silently on `END`) |
+| `INV_TOTALS~<name>~<token>~<moneyCopper>~<bagRecords>~<itemCount>` | snapshot totals + bot money in copper | Stored on pending request for `END` validation and `entry.money` update |
+| `INV_EXACT_END~<name>~<token>` | — | Commits staged items/totals/money only if not failed and `bagRecords`/`itemCount` match; clears loading overlay and renders |
 | `BANK_BEGIN~<name>~<token>` | — | Resets bank staging |
 | `BANK_ITEM~<name>~<token>~<item>` | one bank item | Staged into bank list |
 | `BANK_ERROR~<name>~<token>~<reason>` | error reason | Surfaces banker / guild-bank popup |

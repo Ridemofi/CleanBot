@@ -446,6 +446,7 @@ local function CB_ShowInvMenu(cell, key)
                         cell.slot = nil
                         cell.itemId = nil
                         cell.count = nil
+                        cell.guid = nil
                         NS.CB_ClearQualityBorder(cell)
                         NS.CB_SetRarityOverlay(cell, nil)
                     end
@@ -526,6 +527,7 @@ local function CB_ShowInvMenu(cell, key)
                     cell.slot = nil
                     cell.itemId = nil
                     cell.count = nil
+                    cell.guid = nil
                     NS.CB_ClearQualityBorder(cell)
                     NS.CB_SetRarityOverlay(cell, nil)
                 end
@@ -554,6 +556,7 @@ local function CB_ShowInvMenu(cell, key)
                 cell.slot = nil
                 cell.itemId = nil
                 cell.count = nil
+                cell.guid = nil
                 NS.CB_ClearQualityBorder(cell)
                 NS.CB_SetRarityOverlay(cell, nil)
             end
@@ -625,6 +628,7 @@ CB_DoSell = function(cell, key, entry)
     cell.icon:Hide()
     cell.countText:Hide()
     cell.itemLink = nil
+    cell.guid = nil
     NS.CB_ClearQualityBorder(cell)
     NS.CB_SetRarityOverlay(cell, nil)
 end
@@ -824,7 +828,7 @@ NS.CB_BankMove = function(key, botName, link, dir, srcCell, destCell)
                 end
             end
         end
-        if srcCell then srcCell.bag, srcCell.slot, srcCell.itemId, srcCell.count = nil, nil, nil, nil end
+        if srcCell then srcCell.bag, srcCell.slot, srcCell.itemId, srcCell.count, srcCell.guid = nil, nil, nil, nil, nil end
     end
 end
 
@@ -960,6 +964,7 @@ local function CB_StopDrag()
             src.slot = nil
             src.itemId = nil
             src.count = nil
+            src.guid = nil
             if src.countText then src.countText:Hide() end
             NS.CB_ClearQualityBorder(src)
             NS.CB_SetRarityOverlay(src, nil)
@@ -1006,6 +1011,7 @@ local function CB_StopDrag()
         src.slot, invDropCell.slot = invDropCell.slot, src.slot
         src.itemId, invDropCell.itemId = invDropCell.itemId, src.itemId
         src.count, invDropCell.count = invDropCell.count, src.count
+        src.guid, invDropCell.guid = invDropCell.guid, src.guid
 
         -- Sync quality borders to match swapped item links.
         NS.CB_ApplyItemVisuals(src, src.itemLink)
@@ -1485,6 +1491,7 @@ local function CB_PatchInventory(f, rawItems, bagTotal, bagUsed, entry)
                 cell.slot = item.slot
                 cell.itemId = item.itemId or tonumber(id)
                 cell.count = item.count
+                cell.guid = item.guid
                 cell.isPendingDisenchant = nil
                 if cell.icon and cell.icon.SetDesaturated then cell.icon:SetDesaturated(false) end
                 if cell.icon and cell.icon.SetAlpha then cell.icon:SetAlpha(1.0) end
@@ -1501,6 +1508,7 @@ local function CB_PatchInventory(f, rawItems, bagTotal, bagUsed, entry)
                 cell.slot = nil
                 cell.itemId = nil
                 cell.count = nil
+                cell.guid = nil
                 cell.countText:Hide()
                 cell.isPendingDisenchant = nil
                 if cell.icon and cell.icon.SetDesaturated then cell.icon:SetDesaturated(false) end
@@ -1537,6 +1545,7 @@ local function CB_PatchInventory(f, rawItems, bagTotal, bagUsed, entry)
             cell.slot = item.slot
             cell.itemId = item.itemId or tonumber(strmatch(item.link, "item:(%d+)"))
             cell.count = item.count
+            cell.guid = item.guid
             cell.isPendingDisenchant = nil
             if cell.icon and cell.icon.SetDesaturated then cell.icon:SetDesaturated(false) end
             if cell.icon and cell.icon.SetAlpha then cell.icon:SetAlpha(1.0) end
@@ -1841,6 +1850,7 @@ local function CB_RenderGrid(kind, key, forceFull)
             cell.slot = item.slot
             cell.itemId = item.itemId or tonumber(strmatch(item.link, "item:(%d+)"))
             cell.count = item.count
+            cell.guid = item.guid
             cell.isPendingDisenchant = nil
             if cell.icon and cell.icon.SetDesaturated then cell.icon:SetDesaturated(false) end
             if cell.icon and cell.icon.SetAlpha then cell.icon:SetAlpha(1.0) end
@@ -1859,6 +1869,7 @@ local function CB_RenderGrid(kind, key, forceFull)
             cell.slot = nil
             cell.itemId = nil
             cell.count = nil
+            cell.guid = nil
             cell.isPendingDisenchant = nil
             if cell.icon and cell.icon.SetDesaturated then cell.icon:SetDesaturated(false) end
             if cell.icon and cell.icon.SetAlpha then cell.icon:SetAlpha(1.0) end
