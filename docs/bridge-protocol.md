@@ -124,9 +124,9 @@ Not routed via `CB_SendBotCommand`; bridge when `present` with exact bag/slot co
 
 | Packet | Capability | Reply | Notes |
 |---|---|---|---|
-| `RUN~ITEM_ACTION~<bot>~<token>~SELL_GREY~0~0` | `INVENTORY_BULK_SELL_V1` | `INVENTORY_ITEM_ACTION~<bot>~<token>~SELL_GREY~<itemId>~<OK/ERR>~<reason>~<moved>` | Bulk "Sell Trash" (`CB_BridgeBulkSell` / `CB_BridgeGroupBulkSell`); whisper `s gray` only when absent |
+| `RUN~ITEM_ACTION~<bot>~<token>~SELL_GREY~0~0~V2` | `INVENTORY_BULK_SELL_V2` | `INVENTORY_ITEM_ACTION~<bot>~<token>~SELL_GREY~<itemId>~<OK/ERR>~<reason>~<moved>` | Bulk "Sell Trash" (`CB_BridgeBulkSell` / `CB_BridgeGroupBulkSell`); handles partial sales (`ERR` with `moved > 0`); whisper `s gray` only when absent |
 | `RUN~ITEM_ACTION~<bot>~<token>~BANK_WITHDRAW~<itemId>~<count>` | — (matched by itemId+count, no coordinates) | `INVENTORY_ITEM_ACTION~<bot>~<token>~BANK_WITHDRAW~<itemId>~<OK/ERR>~<reason>~<moved>` | Bank withdraw (`CB_BridgeWithdrawItem`); whisper `bank -<link>` only when absent |
-| `RUN~ITEM_SELL~<bot>~<token>~<bag>~<slot>~<itemId>~<count>` | `ITEM_SELL_SINGLE_V1` | `INVENTORY_ITEM_SELL~<bot>~<token>~<OK/ERR>~<reason>~<bag>~<slot>~<itemId>~<sold>` | Single-item vendor sell (`CB_BridgeSellItem`, wired into `CB_DoSell`); whisper `s <link>` only when absent |
+| `RUN~ITEM_SELL~<bot>~<token>~<bag>~<slot>~<itemId>~<count>~<guidCounter>` | `ITEM_SELL_SINGLE_V2` | `INVENTORY_ITEM_SELL~<bot>~<token>~<OK/ERR>~<reason>~<bag>~<slot>~<itemId>~<sold>` | Single-item vendor sell (`CB_BridgeSellItem`, wired into `CB_DoSell`); whisper `s <link>` only when absent |
 | `RUN~ITEM_EQUIP~<bot>~<token>~<bag>~<slot>~<itemId>~<count>` | `ITEM_EQUIP_V1` | `INVENTORY_ITEM_EQUIP~` | Equip (`CB_BridgeEquipItem`); whisper `e <link>` only when absent |
 | `RUN~ITEM_USE~<bot>~<token>~<bag>~<slot>~<itemId>~<count>` | `ITEM_USE_V1` | `INVENTORY_ITEM_USE~` | Use (`CB_BridgeUseItem`); whisper `u <link>` only when absent |
 | `RUN~ITEM_DESTROY~<bot>~<token>~<bag>~<slot>~<itemId>~<count>` | `ITEM_DESTROY_V1` | `INVENTORY_ITEM_DESTROY~` | Destroy (`CB_BridgeDestroyItem`); whisper `destroy <link>` only when absent |
@@ -228,8 +228,8 @@ skip tokens they do not use.
 | `SPELLBOOK_CAST_ACK~<token>~<spellId>~<OK/ERR>~<targetName>~<reason>` | cast confirmation (5 fields) | Available on server; not currently handled by CleanBot |
 | `SPELLBOOK_IGNORE_ACK~<token>~<spellId>~<action>~<OK/ERR>~<ignored>~<reason>` | ignore confirmation (6 fields, `action`: `IGNORE` / `ALLOW`) | Available on server; not currently handled by CleanBot |
 | `BUYBACK_RESULT~<bot>~<token>~<OK/ERR>~<reason>~<slot>~<itemId>~<count>~<price>` | buyback confirmation (8 fields) | Available on server; not currently handled by CleanBot |
-| `INVENTORY_ITEM_ACTION~<bot>~<token>~<action>~<itemId>~<OK/ERR>~<reason>~<moved>` | bulk-sell (`SELL_GREY`) / withdraw (`BANK_WITHDRAW`) result | Aggregates group-sell totals, prints a notice on `SELL_GREY` `TRADE_ACTIVE`, shows `CLEANBOT_NO_BANKER` on withdraw `BANKER_NOT_FOUND`, and reconciles inventory/bank |
-| `INVENTORY_ITEM_SELL~<bot>~<token>~<OK/ERR>~<reason>~<srcBag>~<srcSlot>~<srcItemId>~<soldCount>` | single-sell result (8 fields) | Reconciles inventory |
+| `INVENTORY_ITEM_ACTION~<bot>~<token>~<action>~<itemId>~<OK/ERR>~<reason>~<moved>` | bulk-sell (`SELL_GREY`) / withdraw (`BANK_WITHDRAW`) result | Aggregates group-sell totals (including partial `ERR` with `moved > 0`), prints notices on `SELL_GREY` (`TRADE_ACTIVE`, `MONEY_LIMIT`, `SALE_UNVERIFIED`), shows `CLEANBOT_NO_BANKER` on withdraw `BANKER_NOT_FOUND`, and reconciles inventory/bank |
+| `INVENTORY_ITEM_SELL~<bot>~<token>~<OK/ERR>~<reason>~<srcBag>~<srcSlot>~<srcItemId>~<soldCount>` | single-sell result (8 fields) | Plays coin on `OK`, prints notices on `TRADE_ACTIVE` / `MONEY_LIMIT` / `SALE_UNVERIFIED` (`SOURCE_STALE` silent), and reconciles inventory |
 | `INVENTORY_ITEM_EQUIP~<bot>~<token>~<OK/ERR>~<reason>~<srcBag>~<srcSlot>~<dstSlot>` | equip result (7 fields) | Refreshes inventory and paperdoll |
 | `INVENTORY_ITEM_USE~<bot>~<token>~<OK/ERR>~<reason>~<srcBag>~<srcSlot>~<srcItemId>` | use result (7 fields) | Reconciles inventory |
 | `INVENTORY_ITEM_DESTROY~<bot>~<token>~<OK/ERR>~<reason>~<srcBag>~<srcSlot>~<srcItemId>` | destroy result (7 fields) | Reconciles inventory |

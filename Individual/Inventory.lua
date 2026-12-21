@@ -628,6 +628,10 @@ CB_DoSell = function(cell, key, entry)
     cell.icon:Hide()
     cell.countText:Hide()
     cell.itemLink = nil
+    cell.bag = nil
+    cell.slot = nil
+    cell.itemId = nil
+    cell.count = nil
     cell.guid = nil
     NS.CB_ClearQualityBorder(cell)
     NS.CB_SetRarityOverlay(cell, nil)

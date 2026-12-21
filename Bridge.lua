@@ -1596,7 +1596,7 @@ local function CB_GroupSellFinalize(gen)
     end
 end
 
--- Sells all gray items for a single bot. Uses INVENTORY_BULK_SELL_V1 when bridge is present,
+-- Sells all gray items for a single bot. Uses SELL_GREY V2 when bridge is present,
 -- whisper "s gray" only when bridge is absent.
 ---@param key     string Bot name-key.
 ---@param botName string Bot display name.
@@ -1605,14 +1605,14 @@ NS.CB_BridgeBulkSell = function(key, botName)
     if CB_EffectiveBridgeState() == "present" then
         local token = CB_NextToken("bsell")
         NS.bulkSellPending[token] = GetTime()
-        CB_SendBridge("RUN~ITEM_ACTION~" .. CB_UrlEncode(botName) .. "~" .. token .. "~SELL_GREY~0~0")
+        CB_SendBridge("RUN~ITEM_ACTION~" .. CB_UrlEncode(botName) .. "~" .. token .. "~SELL_GREY~0~0~V2")
     else
         NS.CB_SendBotCommand(botName, "s gray")
         NS.CB_ScheduleReconcile(key, botName)
     end
 end
 
--- Sells all gray items for every bot in the group. Uses INVENTORY_BULK_SELL_V1 when bridge is present,
+-- Sells all gray items for every bot in the group. Uses SELL_GREY V2 when bridge is present,
 -- broadcasts "s gray" to the group only when bridge is absent.
 NS.CB_BridgeGroupBulkSell = function()
     if CB_EffectiveBridgeState() == "present" then
@@ -1622,7 +1622,7 @@ NS.CB_BridgeGroupBulkSell = function()
         local function addBot(key, name)
             pending.expected[key] = true
             local token = CB_NextToken("gbsell")
-            CB_SendBridge("RUN~ITEM_ACTION~" .. CB_UrlEncode(name) .. "~" .. token .. "~SELL_GREY~0~0")
+            CB_SendBridge("RUN~ITEM_ACTION~" .. CB_UrlEncode(name) .. "~" .. token .. "~SELL_GREY~0~0~V2")
         end
         if NS.CB_ForEachGroupMember then
             NS.CB_ForEachGroupMember(function(_, name)
@@ -1717,15 +1717,17 @@ NS.CB_FetchNearbyObjects = function(botName, callback)
 end
 
 -- Shared dispatcher for exact bag/slot item actions (use, destroy, sell).
-local function CB_BridgeExactItemAction(key, botName, link, cell, opcode, tokenPrefix, whisperPrefix)
+local function CB_BridgeExactItemAction(key, botName, link, cell, opcode, tokenPrefix, whisperPrefix, requireGuid)
     if CB_EffectiveBridgeState() == "present" then
-        local hasExact = cell and cell.bag ~= nil and cell.slot ~= nil
+        local hasExact = cell and cell.bag ~= nil and cell.slot ~= nil and (not requireGuid or (cell.guid and cell.guid ~= ""))
         if hasExact then
             local itemId = cell.itemId or tonumber(strmatch(link or "", "item:(%d+)")) or 0
             if itemId <= 0 then return false end
             local count = cell.count or 1
             local token = CB_NextToken(tokenPrefix)
-            CB_SendBridge("RUN~" .. opcode .. "~" .. CB_UrlEncode(botName) .. "~" .. token .. "~" .. tostring(cell.bag) .. "~" .. tostring(cell.slot) .. "~" .. tostring(itemId) .. "~" .. tostring(count))
+            local payload = "RUN~" .. opcode .. "~" .. CB_UrlEncode(botName) .. "~" .. token .. "~" .. tostring(cell.bag) .. "~" .. tostring(cell.slot) .. "~" .. tostring(itemId) .. "~" .. tostring(count)
+            if requireGuid then payload = payload .. "~" .. tostring(cell.guid) end
+            CB_SendBridge(payload)
             return true
         end
         return false
@@ -1756,14 +1758,25 @@ NS.CB_BridgeDestroyItem = function(key, botName, link, cell)
     return CB_BridgeExactItemAction(key, botName, link, cell, "ITEM_DESTROY", "destroy", "destroy ")
 end
 
--- Sells a single item at a vendor. Uses ITEM_SELL when bridge is present with exact bag/slot coordinates,
+-- Sells a single item at a vendor. Uses ITEM_SELL V2 when bridge is present with exact bag/slot/guid,
 -- whisper "s <link>" only when bridge is absent.
 ---@param key     string Bot name-key.
 ---@param botName string Bot display name.
 ---@param link    string Item link.
----@param cell    table? Inventory cell (carries bag/slot if exact coordinates are available).
+---@param cell    table? Inventory cell (carries bag/slot/guid when loaded via INVENTORY_V2).
 NS.CB_BridgeSellItem = function(key, botName, link, cell)
-    return CB_BridgeExactItemAction(key, botName, link, cell, "ITEM_SELL", "sell", "s ")
+    return CB_BridgeExactItemAction(key, botName, link, cell, "ITEM_SELL", "sell", "s ", true)
+end
+
+local function CB_PrintSellError(name, reason)
+    if not NS.CB_Print then return end
+    if reason == "TRADE_ACTIVE" then
+        NS.CB_Print(string.format("%s: cannot sell items while trading.", name))
+    elseif reason == "MONEY_LIMIT" then
+        NS.CB_Print(string.format("%s: cannot sell items (gold cap reached).", name))
+    elseif reason == "SALE_UNVERIFIED" then
+        NS.CB_Print(string.format("%s: SALE_UNVERIFIED", name))
+    end
 end
 
 -- Deposits an item to personal bank or guild bank via ITEM_DEPOSIT_EXACT_V1 when bridge is present with exact
@@ -2748,17 +2761,18 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
             if isWithdraw then
                 NS.withdrawPending[token] = nil
             end
-            if status == "OK" then
-                if action == "SELL_GREY" and movedCount > 0 then
+            if action == "SELL_GREY" then
+                if movedCount > 0 then
                     if NS.CB_Print then
                         NS.CB_Print(string.format("%s: %d grey item(s) sold.", name, movedCount))
                     end
-                    if isSingleBulk and NS.CB_PlaySellSound then
+                    if isSingleBulk then
                         NS.CB_PlaySellSound()
                     end
                 end
-            elseif action == "SELL_GREY" and reason == "TRADE_ACTIVE" and NS.CB_Print then
-                NS.CB_Print(string.format("%s: cannot sell items while trading.", name))
+                if status ~= "OK" then
+                    CB_PrintSellError(name, reason)
+                end
             end
             if status ~= "OK" and isWithdraw and reason == "BANKER_NOT_FOUND" then
                 StaticPopup_Show("CLEANBOT_NO_BANKER", name)
@@ -2767,7 +2781,7 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
             if gp and action == "SELL_GREY" and gp.expected and gp.expected[key] then
                 gp.expected[key] = nil
                 gp.received = (gp.received or 0) + 1
-                if status == "OK" then gp.soldTotal = (gp.soldTotal or 0) + movedCount end
+                if movedCount > 0 then gp.soldTotal = (gp.soldTotal or 0) + movedCount end
                 local remaining = false
                 for _ in pairs(gp.expected) do remaining = true; break end
                 if not remaining then CB_GroupSellFinalize(gp.gen) end
@@ -2782,10 +2796,15 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
             local rawName, r2 = NS.CB_SplitOnce(rest, "~")
             local name = CB_UrlDecode(rawName)
             local _, r3 = NS.CB_SplitOnce(r2, "~")
-            local status = NS.CB_SplitOnce(r3, "~")
+            local status, r4 = NS.CB_SplitOnce(r3, "~")
+            local reason = NS.CB_SplitOnce(r4, "~")
             local key = strlower(name)
-            if status == "OK" and opcode == "INVENTORY_ITEM_SELL" and NS.CB_PlaySellSound then
-                NS.CB_PlaySellSound()
+            if opcode == "INVENTORY_ITEM_SELL" then
+                if status == "OK" then
+                    NS.CB_PlaySellSound()
+                else
+                    CB_PrintSellError(name, reason)
+                end
             end
             if opcode == "INVENTORY_ITEM_EQUIP" and key == NS.selectedBotKey and NS.tabList and NS.CB_QueueEquipRefresh then
                 for _, info in ipairs(NS.tabList) do

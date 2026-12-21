@@ -798,16 +798,17 @@ describe("Bridge single sell (ITEM_SELL)", function()
         Mock.party = 1
     end)
 
-    it("sends RUN~ITEM_SELL with exact coordinates when present", function()
-        local cell = { bag = 0, slot = 5, itemId = 1234, count = 2, itemLink = link }
+    it("sends RUN~ITEM_SELL V2 with exact coordinates and guidCounter when present", function()
+        local cell = { bag = 0, slot = 5, itemId = 1234, count = 2, guid = "18446744073709551615", itemLink = link }
         assert.is_true(NS.CB_BridgeSellItem("bot", "Bot", link, cell))
         assert.equals(1, #Mock.addon)
-        assert.is_true(Mock.addon[1].text:find("RUN~ITEM_SELL~Bot~", 1, true) == 1)
+        assert.is_not_nil(Mock.addon[1].text:match("^RUN~ITEM_SELL~Bot~[^~]+~0~5~1234~2~18446744073709551615$"))
         assert.equals(0, #Mock.whispers)
     end)
 
-    it("returns false without coordinates when present (no whisper fallback)", function()
+    it("returns false without coordinates or guid when present (no whisper fallback)", function()
         assert.is_false(NS.CB_BridgeSellItem("bot", "Bot", link, {}))
+        assert.is_false(NS.CB_BridgeSellItem("bot", "Bot", link, { bag = 0, slot = 5, itemId = 1234, count = 1, itemLink = link }))
         assert.equals(0, #Mock.addon)
         assert.equals(0, #Mock.whispers)
     end)
@@ -871,10 +872,42 @@ describe("Vendor sell sounds", function()
         NS.CB_BridgeBulkSell("bot", "Bot")
         assert.equals(1, #Mock.addon)
         local sentMsg = Mock.addon[1].text
-        local tok = strmatch(sentMsg, "RUN~ITEM_ACTION~Bot~([^~]+)~SELL_GREY")
+        local tok = strmatch(sentMsg, "^RUN~ITEM_ACTION~Bot~([^~]+)~SELL_GREY~0~0~V2$")
         assert.is_not_nil(tok)
         Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_ACTION~Bot~" .. tok .. "~SELL_GREY~0~OK~OK~3")
         assert.equals(1, sounds)
+    end)
+
+    it("plays coin and prints sold count + error notice on partial SELL_GREY ERR", function()
+        CleanBot_PartyBots = { bot = { name = "Bot" } }
+        local printed = {}
+        local oldPrint = NS.CB_Print
+        NS.CB_Print = function(msg) printed[#printed + 1] = msg end
+
+        NS.CB_BridgeBulkSell("bot", "Bot")
+        local tok = strmatch(Mock.addon[1].text, "^RUN~ITEM_ACTION~Bot~([^~]+)~SELL_GREY~0~0~V2$")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_ACTION~Bot~" .. tok .. "~SELL_GREY~0~ERR~MONEY_LIMIT~2")
+
+        NS.CB_Print = oldPrint
+        assert.equals(1, sounds)
+        assert.equals(2, #printed)
+        assert.is_not_nil(printed[1]:find("2 grey item", 1, true))
+        assert.is_not_nil(printed[2]:find("gold cap", 1, true))
+    end)
+
+    it("prints SALE_UNVERIFIED and keeps SOURCE_STALE silent on single-sell ERR", function()
+        CleanBot_PartyBots = { bot = { name = "Bot" } }
+        local printed = {}
+        local oldPrint = NS.CB_Print
+        NS.CB_Print = function(msg) printed[#printed + 1] = msg end
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_SELL~Bot~tok1~ERR~SALE_UNVERIFIED~0~5~1234~0")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_SELL~Bot~tok2~ERR~SOURCE_STALE~0~5~1234~0")
+
+        NS.CB_Print = oldPrint
+        assert.equals(0, sounds)
+        assert.equals(1, #printed)
+        assert.equals("Bot: SALE_UNVERIFIED", printed[1])
     end)
 
     it("stays silent on single-bot bulk sell OK with 0 items", function()
@@ -916,6 +949,18 @@ describe("Vendor sell sounds", function()
         Mock.tick(4.1)
         assert.equals(1, sounds)
         Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_ACTION~BotB~t2~SELL_GREY~0~OK~OK~2")
+        assert.equals(1, sounds)
+    end)
+
+    it("plays once when group SELL_GREY has partial ERR with moved > 0", function()
+        Mock.party = 2
+        Mock.roster = { party1 = "BotA", party2 = "BotB" }
+        CleanBot_PartyBots = { bota = { name = "BotA" }, botb = { name = "BotB" } }
+        NS.CB_BridgeGroupBulkSell()
+        assert.is_not_nil(Mock.addon[1].text:match("^RUN~ITEM_ACTION~BotA~[^~]+~SELL_GREY~0~0~V2$"))
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_ACTION~BotA~t1~SELL_GREY~0~ERR~MONEY_LIMIT~2")
+        assert.equals(0, sounds)
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "INVENTORY_ITEM_ACTION~BotB~t2~SELL_GREY~0~OK~OK~0")
         assert.equals(1, sounds)
     end)
 
@@ -2029,7 +2074,7 @@ describe("Centralized token generation (CB_NextToken)", function()
         NS.bridgeState = "present"
         NS.CB_BridgeBulkSell("bot", "Bot")
 
-        local token = Mock.addon[1].text:match("^RUN~ITEM_ACTION~Bot~([^~]+)~SELL_GREY~0~0$")
+        local token = Mock.addon[1].text:match("^RUN~ITEM_ACTION~Bot~([^~]+)~SELL_GREY~0~0~V2$")
         assert.is_not_nil(token)
         assert.is_not_nil(NS.bulkSellPending[token])
 
