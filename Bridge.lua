@@ -2672,6 +2672,7 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
 
         -- ── Formation packets (GET~FORMATIONS / RUN~FORMATION) ───────────
         elseif msg and strsub(msg, 1, 17) == "FORMATIONS_BEGIN~" then
+            -- FORMATIONS_BEGIN~<token>~<count>
             local rest = strsub(msg, 18)
             local token, count = NS.CB_SplitOnce(rest, "~")
             -- Initial frame marker; token validated on items/end
@@ -2680,17 +2681,17 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
             -- FORMATIONS_ITEM~<token>~<encodedBotName>~<encodedFormation>
             local rest = strsub(msg, 17)
             local token, r2 = NS.CB_SplitOnce(rest, "~")
-            local rawName, rawForm = NS.CB_SplitOnce(r2, "~")
-            local botName = CB_UrlDecode(rawName):match("^%s*(.-)%s*$")
-            local formName = CB_UrlDecode(rawForm):match("^%s*(.-)%s*$")
-            if botName and botName ~= "" then
+            if token == NS.formationsToken then
+                local rawName, rawForm = NS.CB_SplitOnce(r2, "~")
+                local botName = CB_UrlDecode(rawName):match("^%s*(.-)%s*$")
+                local formName = CB_UrlDecode(rawForm):match("^%s*(.-)%s*$")
                 local key = strlower(botName)
                 local entry = CleanBot_PartyBots[key]
                 if entry then
                     -- Unconditionally clear awaiting flags to prevent 10s hang on "?"
                     entry.awaitingFormation = false
                     entry.formationTimeout  = 0
-                    if formName and formName ~= "" and formName ~= "?" then
+                    if formName ~= "" and formName ~= "?" then
                         entry.formation = strlower(formName)
                         if NS.CB_UpdateTabData then NS.CB_UpdateTabData(key, { formation = true }) end
                     end
@@ -2698,12 +2699,15 @@ bridgeFrame:SetScript("OnEvent", function(self, event, ...)
             end
 
         elseif msg and strsub(msg, 1, 15) == "FORMATIONS_END~" then
+            -- FORMATIONS_END~<token>~<count>
             local rest = strsub(msg, 16)
-            local token, count = NS.CB_SplitOnce(rest, "~")
-            NS.formationsPending = false
-            NS.formationsTimeout = 0
-            NS.formationsToken   = nil
-            if NS.CB_RefreshCommands then NS.CB_RefreshCommands() end
+            local token = NS.CB_SplitOnce(rest, "~")
+            if token == NS.formationsToken then
+                NS.formationsPending = false
+                NS.formationsTimeout = 0
+                NS.formationsToken   = nil
+                if NS.CB_RefreshCommands then NS.CB_RefreshCommands() end
+            end
 
         elseif msg and strsub(msg, 1, 13) == "STRATEGY_ACK~" then
             -- STRATEGY_ACK~<scope>~<target>~<token>~<stateScope>~<matched>~<succeeded>~<failed>~<reason>

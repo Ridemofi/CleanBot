@@ -1398,6 +1398,32 @@ describe("Bridge formations (GET~FORMATIONS and RUN~FORMATION)", function()
         assert.equals("arrow", CleanBot_PartyBots.mirabella.formation)
     end)
 
+    it("ignores FORMATIONS_ITEM and FORMATIONS_END with stale token", function()
+        CleanBot_PartyBots.mirabella.formation = "arrow"
+        NS.CB_FetchFormationsBridge()
+        local oldToken = NS.formationsToken
+
+        NS.CB_FetchFormationsBridge(true)
+        local newToken = NS.formationsToken
+        assert.is_true(oldToken ~= newToken)
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "FORMATIONS_ITEM~" .. oldToken .. "~Mirabella~melee")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "FORMATIONS_END~" .. oldToken .. "~1")
+
+        assert.is_true(NS.formationsPending)
+        assert.equals(newToken, NS.formationsToken)
+        assert.equals("arrow", CleanBot_PartyBots.mirabella.formation)
+        assert.is_true(CleanBot_PartyBots.mirabella.awaitingFormation)
+
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "FORMATIONS_ITEM~" .. newToken .. "~Mirabella~shield")
+        Mock.fireEvent("CHAT_MSG_ADDON", "MBOT", "FORMATIONS_END~" .. newToken .. "~1")
+
+        assert.is_false(NS.formationsPending)
+        assert.is_nil(NS.formationsToken)
+        assert.equals("shield", CleanBot_PartyBots.mirabella.formation)
+        assert.is_false(CleanBot_PartyBots.mirabella.awaitingFormation)
+    end)
+
     it("dispatches RUN~FORMATION~GROUP~~token~formation for allowed formations in group command", function()
         if not NS.CB_SendGroupCommand then dofile("CommandControls.lua") end
         NS.CB_SendGroupCommand("formation far")
