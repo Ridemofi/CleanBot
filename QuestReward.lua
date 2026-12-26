@@ -117,7 +117,6 @@ local function CB_UpdateRowSelectionVisual(row, selectedIdx, isConfirmed)
     local numChoices = #activeChoices
 
     if isConfirmed then
-        -- Confirmed state: only the selected item remains active, others are grayed out
         if checkBtn then
             checkBtn:Disable()
             checkBtn:SetAlpha(0.40)
@@ -147,7 +146,6 @@ local function CB_UpdateRowSelectionVisual(row, selectedIdx, isConfirmed)
             row.statusLabel:SetText("|cff40ff40✓ " .. (choice.name or "Chosen") .. "|r")
         end
     else
-        -- Unconfirmed state (pending or selected before confirming)
         for i = 1, 6 do
             local btn = row.itemButtons[i]
             if btn and i <= numChoices then
@@ -194,14 +192,12 @@ local function CB_CreateBotRow(parent, index)
     local row = CreateFrame("Frame", "CleanBotQuestRewardRow_" .. index, parent)
     row:SetHeight(ROW_HEIGHT)
 
-    -- Background panel
     local bg = row:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetTexture("Interface\\Buttons\\WHITE8X8")
     bg:SetVertexColor(0.10, 0.10, 0.12, 0.50)
     row.bg = bg
 
-    -- Bottom divider line
     local line = row:CreateTexture(nil, "BORDER")
     line:SetHeight(1)
     line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4, 0)
@@ -210,19 +206,16 @@ local function CB_CreateBotRow(parent, index)
     line:SetVertexColor(0.25, 0.25, 0.28, 0.60)
     row.line = line
 
-    -- Class/Portrait icon (20x20)
     local classIcon = row:CreateTexture(nil, "ARTWORK")
     classIcon:SetSize(20, 20)
     classIcon:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -5)
     row.classIcon = classIcon
 
-    -- Bot name FontString
     local nameLabel = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     nameLabel:SetPoint("LEFT", classIcon, "RIGHT", 5, 0)
     nameLabel:SetJustifyH("LEFT")
     row.nameLabel = nameLabel
 
-    -- Inspect / Bag icon button (18x18)
     local invBtn = CreateFrame("Button", nil, row)
     invBtn:SetSize(18, 18)
     invBtn:SetPoint("LEFT", nameLabel, "RIGHT", 6, 0)
@@ -240,14 +233,12 @@ local function CB_CreateBotRow(parent, index)
     NS.CB_SetTooltip(invBtn, "Bot Inventory", "Open this bot's bags to inspect current gear.")
     row.invBtn = invBtn
 
-    -- Status label (Pending / Chosen)
     local statusLabel = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     statusLabel:SetPoint("BOTTOMLEFT", classIcon, "BOTTOMLEFT", 0, -14)
     statusLabel:SetJustifyH("LEFT")
     statusLabel:SetText("|cff888888(Pending)|r")
     row.statusLabel = statusLabel
 
-    -- Green Check confirmation button (26x26)
     local checkBtn = CreateFrame("Button", "CleanBotQuestRewardCheckBtn_" .. index, row)
     checkBtn:SetSize(26, 26)
     checkBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
@@ -284,7 +275,6 @@ local function CB_CreateBotRow(parent, index)
     end)
     row.checkBtn = checkBtn
 
-    -- Up to 6 Choice Reward Buttons
     row.itemButtons = {}
     for btnIdx = 1, 6 do
         local btn = CreateFrame("Button", "CleanBotQuestRewardBtn_" .. index .. "_" .. btnIdx, row)
@@ -303,12 +293,10 @@ local function CB_CreateBotRow(parent, index)
         btn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         btn:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
 
-        -- Quality border frame
         if NS.CB_ApplyQualityBackdrop then
             NS.CB_ApplyQualityBackdrop(btn)
         end
 
-        -- Selected checkmark / border overlay
         local selTex = btn:CreateTexture(nil, "OVERLAY")
         selTex:SetAllPoints()
         selTex:SetTexture("Interface\\Buttons\\CheckButtonHilight")
@@ -316,13 +304,11 @@ local function CB_CreateBotRow(parent, index)
         selTex:Hide()
         btn.selectedTexture = selTex
 
-        -- Stack count
         local countFS = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
         countFS:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
         countFS:Hide()
         btn.countFS = countFS
 
-        -- Tooltip
         NS.CB_AttachTooltip(btn, function(tt, self)
             if not self.itemLink then return false end
             tt:SetHyperlink(self.itemLink)
@@ -338,7 +324,6 @@ local function CB_CreateBotRow(parent, index)
             end
         end)
 
-        -- Click handler: selects item (does not confirm yet)
         btn:SetScript("OnClick", function()
             if row.confirmed then return end
             if row.botName and row.botKey and btn.choiceIndex then
@@ -359,6 +344,7 @@ local function CB_BuildRewardFrame()
     if rewardFrame then return rewardFrame end
 
     local f = CreateFrame("Frame", "CleanBotQuestRewardFrame", UIParent)
+    NS.CB_RegisterRootFrame(f)
     f:SetSize(FRAME_WIDTH, 200)
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
@@ -368,7 +354,6 @@ local function CB_BuildRewardFrame()
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
 
-    -- Window Skin
     if NS.CB_ApplyFrameSkin then
         NS.CB_ApplyFrameSkin(f, 0)
     else
@@ -382,13 +367,11 @@ local function CB_BuildRewardFrame()
         f:SetBackdropBorderColor(0.4, 0.4, 0.4, 1)
     end
 
-    -- Title Bar
     local titleLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     titleLabel:SetPoint("TOP", f, "TOP", 0, -8)
     titleLabel:SetText("|cffffcc00Bot Quest Rewards|r")
     f.titleLabel = titleLabel
 
-    -- Subtitle / Instruction
     local subLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -26)
     subLabel:SetPoint("TOPRIGHT", f, "TOPRIGHT", -28, -26)
@@ -396,7 +379,6 @@ local function CB_BuildRewardFrame()
     subLabel:SetText("Select an item, then click the green check to confirm:")
     f.subLabel = subLabel
 
-    -- Close button
     local closeBtn = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     closeBtn:SetSize(22, 22)
     closeBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
@@ -405,7 +387,6 @@ local function CB_BuildRewardFrame()
     end)
     f.closeBtn = closeBtn
 
-    -- Content rows container
     local content = CreateFrame("Frame", nil, f)
     content:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -44)
     content:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 8)
@@ -427,11 +408,9 @@ local function CB_RenderRewardFrame(bots)
         return
     end
 
-    -- Adjust frame height based on bot count (min 130px, max 480px)
     local totalHeight = 52 + (numBots * (ROW_HEIGHT + 4)) + 8
     f:SetHeight(math.min(totalHeight, 480))
 
-    -- Populate rows
     for i = 1, math.max(numBots, #botRows) do
         local row = botRows[i]
         if i <= numBots then
@@ -449,7 +428,6 @@ local function CB_RenderRewardFrame(bots)
             row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -((i - 1) * (ROW_HEIGHT + 4)))
             row:SetPoint("TOPRIGHT", f.content, "TOPRIGHT", 0, -((i - 1) * (ROW_HEIGHT + 4)))
 
-            -- Class icon
             local coords = bot.class and NS.CLASS_ICON_COORDS and NS.CLASS_ICON_COORDS[bot.class]
             if coords then
                 row.classIcon:SetTexture("Interface\\WorldStateFrame\\Icons-Classes")
@@ -459,7 +437,6 @@ local function CB_RenderRewardFrame(bots)
                 row.classIcon:SetTexCoord(0, 1, 0, 1)
             end
 
-            -- Class-colored name
             local c = bot.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[bot.class]
             if c then
                 row.nameLabel:SetText(string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, bot.name))
@@ -467,7 +444,6 @@ local function CB_RenderRewardFrame(bots)
                 row.nameLabel:SetText(bot.name)
             end
 
-            -- Position & populate choice buttons
             for btnIdx = 1, 6 do
                 local btn = row.itemButtons[btnIdx]
                 if btnIdx <= numChoices then
@@ -500,7 +476,6 @@ local function CB_RenderRewardFrame(bots)
                 end
             end
 
-            -- Refresh visual selection
             local confirmedIdx = chosenByBot[bot.key]
             if confirmedIdx then
                 row.selectedIdx = confirmedIdx
@@ -516,7 +491,6 @@ local function CB_RenderRewardFrame(bots)
         end
     end
 
-    -- Anchor beside QuestFrame
     f:ClearAllPoints()
     if QuestFrame and QuestFrame:IsShown() then
         f:SetPoint("TOPLEFT", QuestFrame, "TOPRIGHT", 6, 0)
@@ -586,7 +560,6 @@ end
 
 local function CB_OnQuestComplete()
     if not NS.questRewardEnabled then return end
-    -- Only trigger if the quest dialog has choices to select from
     retryCount = 0
     CB_CheckAndShowRewards()
 end
@@ -620,7 +593,6 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
     end
 end)
 
--- Hook QuestFrame OnHide so our panel closes if the player closes the quest window
 if QuestFrame and QuestFrame.HookScript then
     QuestFrame:HookScript("OnHide", function()
         CB_HideRewardFrame()
